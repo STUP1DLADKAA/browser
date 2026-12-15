@@ -220,6 +220,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         settings.setSupportMultipleWindows(!popupBlock)
                                         settings.domStorageEnabled = true
                                         settings.loadsImagesAutomatically = true
+                                        settings.cacheMode = WebSettings.LOAD_DEFAULT
+                                        settings.offscreenPreRaster = true
                                         settings.useWideViewPort = true
                                         settings.loadWithOverviewMode = true
                                         settings.builtInZoomControls = false
