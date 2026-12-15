@@ -1,27 +1,29 @@
 # SafariFlow
 
-Safari-inspired Android browser built with Kotlin, Jetpack Compose and Android System WebView (Chromium-based).
+A Safari-inspired Android browser prototype built with Kotlin, Jetpack Compose and Android System WebView (Chromium-based).
 
-## Prototype features
-- Real web navigation and Google search fallback
+## Current features
+- Web navigation and Google search fallback
 - Address bar, reload, back and forward
 - Multiple in-memory tabs
-- Local bookmarks
-- Share current page
+- Local bookmarks and share action
 - Start page shortcuts
-- Safe Browsing enabled when supported by the installed WebView provider
-- GitHub Actions debug APK build
+- Safe Browsing enabled when supported
+- Spring-based page transitions and animated address-bar sizing
+- Automatic signed release APK on every commit pushed to `main`
 
-## Build
+## Get the APK
+Open the repository's **Releases** page and download `app-release.apk` from the latest build. Releases contain the APK directly; no source ZIP or Actions artifact is published.
+
+## Important signing note
+For this test setup, CI creates a temporary signing key for each run. Every APK is signed and installable, but Android treats each build as a different signing identity. To update over an existing installation, configure stable GitHub Actions secrets `RELEASE_STORE_PASSWORD` and `RELEASE_KEY_PASSWORD` and store a persistent keystore securely in CI before distributing builds long-term.
+
+## Build locally
 Requirements: JDK 17, Android SDK Platform 35 and Gradle 8.11.1.
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
-
-## Limitations
-This prototype uses Android System WebView, a Chromium-based provider updated independently by Android. It is not a separately packaged Chromium distribution or a full Safari feature replacement. Tab state is in-memory. Persistent history, robust downloads, permission UI, private browsing, content blocking, password management, sync and production security review remain future work.
-
-The interface is Safari-inspired but uses original app branding and implementation.
+## Engine and scope
+This prototype uses Android System WebView, a Chromium-based engine supplied and updated by the Android device. It is not a separately packaged Chromium build. History, private browsing, downloads manager, site permissions UI, content blocking, password management, sync and production security review remain future work.
