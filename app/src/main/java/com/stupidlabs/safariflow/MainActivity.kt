@@ -24,6 +24,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -178,7 +180,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).background(pageColor)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().background(pageColor)) {
             if (!fullscreen && progress in 1..99) LinearProgressIndicator(
                 progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
@@ -467,7 +469,7 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
             Spacer(Modifier.height(if (compact) 28.dp else if (h > 850.dp) 70.dp else 48.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFF2417)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Public, null, tint = Color.White, modifier = Modifier.size(27.dp))
+                    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(42.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
