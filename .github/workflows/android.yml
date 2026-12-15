@@ -1,4 +1,4 @@
-name: SafariFlow Release APK
+name: Kite Release APK
 
 on:
   push:
@@ -34,17 +34,17 @@ jobs:
           echo "RELEASE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "RELEASE_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/safariflow-release.jks" \
+            -keystore "$RUNNER_TEMP/kite-release.jks" \
             -storepass "$STORE_PASS" \
             -keypass "$STORE_PASS" \
-            -alias safariflow \
+            -alias kite \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=SafariFlow, OU=Android, O=Stupid Labs, C=IN"
+            -dname "CN=Kite, OU=Android, O=Stupid Labs, C=IN"
 
       - name: Build signed release APK
         env:
-          RELEASE_STORE_FILE: ${{ runner.temp }}/safariflow-release.jks
-          RELEASE_KEY_ALIAS: safariflow
+          RELEASE_STORE_FILE: ${{ runner.temp }}/kite-release.jks
+          RELEASE_KEY_ALIAS: kite
         run: gradle :app:assembleRelease --stacktrace
 
       - name: Verify APK package
@@ -56,7 +56,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: SafariFlow build ${{ github.run_number }}
+          name: Kite build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true

@@ -284,7 +284,7 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 private fun StartPage(onSearch: (String) -> Unit, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().background(Page).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(75.dp))
-        Text("SafariFlow", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-1).sp)
+        Text("Kite", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-1).sp)
         Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(38.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(Color.White)

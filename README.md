@@ -1,22 +1,27 @@
-# SafariFlow
+# Kite
 
-A Safari-inspired Android browser prototype built with Kotlin, Jetpack Compose and Android System WebView (Chromium-based).
+A gesture-first Android browser built with Kotlin, Jetpack Compose and Android System WebView.
 
-## Current features
-- Web navigation and Google search fallback
-- Address bar, reload, back and forward
+Kite's design direction is a clean, minimal browser with thumb-first navigation, fast micro-interactions, flexible tab organization and a choice between liquid-glass and classic surfaces.
+
+## Current prototype
+- Web navigation with search fallback
+- Minimal address bar, reload, back and forward
 - Multiple in-memory tabs
 - Local bookmarks and share action
-- Start page shortcuts
+- Start-page shortcuts
 - Safe Browsing enabled when supported
 - Spring-based page transitions and animated address-bar sizing
-- Automatic signed release APK on every commit pushed to `main`
+- Signed release APK built automatically on every push to `main`
+
+## Product roadmap
+See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) for the feature brief, phased implementation plan and engine constraints.
 
 ## Get the APK
-Open the repository's **Releases** page and download `app-release.apk` from the latest build. Releases contain the APK directly; no source ZIP or Actions artifact is published.
+Open the repository's **Releases** page and download `app-release.apk` from the latest successful build.
 
-## Important signing note
-For this test setup, CI creates a temporary signing key for each run. Every APK is signed and installable, but Android treats each build as a different signing identity. To update over an existing installation, configure stable GitHub Actions secrets `RELEASE_STORE_PASSWORD` and `RELEASE_KEY_PASSWORD` and store a persistent keystore securely in CI before distributing builds long-term.
+## Signing note
+CI currently creates a temporary signing key for each run. Every APK is signed and installable, but Android treats each build as a different signing identity. For long-term distribution and in-place updates, configure a persistent keystore securely through GitHub Actions secrets.
 
 ## Build locally
 Requirements: JDK 17, Android SDK Platform 35 and Gradle 8.11.1.
@@ -26,4 +31,4 @@ gradle :app:assembleDebug
 ```
 
 ## Engine and scope
-This prototype uses Android System WebView, a Chromium-based engine supplied and updated by the Android device. It is not a separately packaged Chromium build. History, private browsing, downloads manager, site permissions UI, content blocking, password management, sync and production security review remain future work.
+Kite currently uses Android System WebView, a Chromium-based engine supplied and updated by the Android device. WebView is not a complete browser engine or a full Chrome build. Advanced extension compatibility, isolated browser profiles, deep content filtering and some media capabilities require architectural work beyond the current prototype.
