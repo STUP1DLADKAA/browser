@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun BrowserApp(initialUrl: String? = null) {
     val context = LocalContext.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val navControlSize = if (screenWidthDp < 360) 36.dp else 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
     val prefs = remember { context.getSharedPreferences("browser", 0) }
     val tabs = remember { mutableStateListOf<BrowserTab>() }
@@ -251,7 +254,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
             if (!fullscreen) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 8.dp)
                         .shadow(5.dp, RoundedCornerShape(32.dp), clip = false)
                         .background(surfaceColor, RoundedCornerShape(32.dp))
                         .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(32.dp))
@@ -275,7 +278,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }.padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(42.dp)) {
+                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(navControlSize)) {
                         Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
                     Row(
@@ -304,13 +307,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }
                     }
                     Box {
-                        IconButton(onClick={showTabs=true},modifier=Modifier.size(40.dp)) {
+                        IconButton(onClick={showTabs=true},modifier=Modifier.size(navControlSize)) {
                             Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
                         }
                         Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
                             modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                     }
-                    IconButton(onClick={showMenu=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
+                    IconButton(onClick={showMenu=true},modifier=Modifier.size(navControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                 }
                 if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
