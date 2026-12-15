@@ -125,6 +125,9 @@ private fun BrowserApp(initialUrl: String? = null) {
     var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",true)) }
     val adBlocker = remember { AdBlocker(context.applicationContext) }
     var protectionStatus by remember { mutableStateOf("Loading protection lists…") }
+    var updateStatus by remember { mutableStateOf("Check for updates") }
+    var availableUpdate by remember { mutableStateOf<OrbitRelease?>(null) }
+    var updateDownloadId by remember { mutableLongStateOf(prefs.getLong("update_download_id", -1L)) }
     var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
     var desktop by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
@@ -415,6 +418,13 @@ private fun BrowserApp(initialUrl: String? = null) {
             SettingRow("Ad and tracker protection",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
             Text(protectionStatus, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
             TextButton(onClick = { protectionStatus = "Updating filter lists…"; adBlocker.refresh { ok -> (context as? Activity)?.runOnUiThread { protectionStatus = if(ok) "Protection lists updated" else "Update failed; keeping downloaded lists" } } }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Update protection lists") }
+            Text("Protection uses EasyList and EasyPrivacy network-domain rules. Cosmetic page-element filters are not supported by Android WebView.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Divider(modifier = Modifier.padding(vertical = 8.dp))
+            Text("Orbit updates", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(updateStatus, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            TextButton(onClick = { updateStatus = "Checking for updates…"; OrbitUpdates.check(context.applicationContext) { result -> (context as? Activity)?.runOnUiThread { result.onSuccess { release -> availableUpdate = release; updateStatus = if (release == null) "Orbit is up to date" else "Orbit ${release.version} is available" }.onFailure { updateStatus = "Could not check for updates. Try again later." } } } }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Check for updates") }
+            if (availableUpdate != null) TextButton(onClick = { updateDownloadId = OrbitUpdates.download(context, availableUpdate!!); prefs.edit().putLong("update_download_id", updateDownloadId).apply(); updateStatus = "Downloading update to Downloads…" }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Download update") }
+            if (updateDownloadId >= 0L) TextButton(onClick = { updateStatus = OrbitUpdates.installDownloaded(context, updateDownloadId) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Install downloaded update") }
             SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
             SettingRow("Lock single tab",lockedSingle){lockedSingle=it;prefs.edit().putBoolean("locked_single",it).apply()}
                         Text("Toolbar rows: $toolbarRows",modifier=Modifier.padding(horizontal=20.dp));Slider(toolbarRows.toFloat(),{toolbarRows=it.toInt().coerceIn(1,2);prefs.edit().putInt("toolbar_rows",toolbarRows).apply()},valueRange=1f..2f,steps=0)
