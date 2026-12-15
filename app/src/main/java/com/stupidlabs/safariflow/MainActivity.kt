@@ -20,6 +20,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,6 +43,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,6 +71,7 @@ private val Page = Color(0xFFF4F5F7)
 private enum class TabKind { NORMAL, PRIVATE, SAFE }
 private data class ClosedTab(val url:String,val title:String,val group:String,val kind:String)
 private class BrowserTab(val id: Int, var url: String = "about:blank", var group:String="Unsorted", var kind:TabKind=TabKind.NORMAL) {
+    var pinned by mutableStateOf(false)
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
@@ -127,7 +137,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var canForward by remember { mutableStateOf(false) }
 
     fun active() = tabs.firstOrNull { it.id == activeId }
-    fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name)) }; prefs.edit().putString("session",a.toString()).apply() }
+    fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name).put("pinned",it.pinned)) }; prefs.edit().putString("session",a.toString()).apply() }
     fun newTab(kind:TabKind=TabKind.NORMAL,url:String="about:blank",group:String="Unsorted") {
         if(lockedSingle && tabs.isNotEmpty()) return
         val t = BrowserTab(nextId++,url,group,kind)
@@ -147,7 +157,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
         t.web?.loadUrl(target); persistTabs()
     }
-    LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
+    LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
         address = t?.url?.takeUnless { it == "about:blank" } ?: ""
@@ -165,7 +175,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             if (!fullscreen) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(48.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(17.dp)).background(surfaceColor)
+                    Modifier.weight(1f).height(50.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(surfaceColor, RoundedCornerShape(19.dp)))
                         .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
                         .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -271,7 +281,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             if (!fullscreen) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 9.dp)
-                    .clip(RoundedCornerShape(25.dp)).background(surfaceColor).pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) { if (gestureEnabled) { var dx=0f; var dy=0f; detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={ val threshold=gestureSensitivity*density; if(kotlin.math.abs(dx)>threshold && tabs.size>1){val i=tabs.indexOfFirst{it.id==activeId};val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex);activeId=tabs[n].id} else if(dy < -threshold){val t=active();if(t!=null){if(t.kind!=TabKind.PRIVATE){val c=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true};t.web?.destroy();tabs.remove(t);if(tabs.isEmpty())newTab() else activeId=tabs.last().id;newTab()}};dx=0f;dy=0f})} }.padding(horizontal = 7.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(25.dp)).then(if(glass) Modifier.glassSurface(darkMode,25.dp) else Modifier.background(surfaceColor, RoundedCornerShape(25.dp))).pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) { if (gestureEnabled) { var dx=0f; var dy=0f; detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={ val threshold=gestureSensitivity*density; if(kotlin.math.abs(dx)>threshold && tabs.size>1){val i=tabs.indexOfFirst{it.id==activeId};val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex);activeId=tabs[n].id} else if(dy < -threshold){val t=active();if(t!=null){if(t.kind!=TabKind.PRIVATE){val c=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true};t.web?.destroy();tabs.remove(t);if(tabs.isEmpty())newTab() else activeId=tabs.last().id;newTab()}};dx=0f;dy=0f})} }.padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
             ) {
                 BrowserAction(Icons.Default.ChevronLeft, "Back", canBack) { active()?.web?.goBack() }
@@ -331,15 +341,18 @@ private fun BrowserApp(initialUrl: String? = null) {
                 Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { newTab(); showTabs = false }) { Text("New tab") }
             }
-            tabs.toList().forEach { item ->
+            tabs.sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) }).forEach { item ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(Color.White)
+                    .animateContentSize(spring(stiffness = 520f, dampingRatio = 0.82f))
+                    .clip(RoundedCornerShape(18.dp)).then(if(glass) Modifier.glassSurface(darkMode,18.dp) else Modifier.background(surfaceColor, RoundedCornerShape(18.dp)))
                     .clickable { activeId = item.id; showTabs = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Language, null, tint = Blue); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1)
+                        if(item.pinned) Text("PINNED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
+                    IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }) { Icon(Icons.Default.PushPin, if(item.pinned) "Unpin tab" else "Pin tab", tint = if(item.pinned) Blue else Muted) }
                     IconButton(onClick = {
                         if(item.kind!=TabKind.PRIVATE){val c=ClosedTab(item.url,item.title,item.group,item.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true}
                         item.web?.destroy(); tabs.remove(item)
@@ -350,7 +363,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)){groups.forEach{g->AssistChip(onClick={tabs.firstOrNull{it.id==activeId}?.group=g;persistTabs()},label={Text(g)})};AssistChip(onClick={groups.add("Group ${groups.size+1}");prefs.edit().putStringSet("groups",groups.toSet()).apply()},label={Text("+ Group")})}
             if(closedTabs.isNotEmpty()) TextButton(onClick={val c=closedTabs.removeAt(0);newTab(runCatching{TabKind.valueOf(c.kind)}.getOrDefault(TabKind.NORMAL),c.url,c.group)}){Text("Restore recently closed")}
-            TextButton(onClick={tabs.filter{it.kind!=TabKind.PRIVATE}.toList().forEach{it.web?.destroy();tabs.remove(it)};if(tabs.isEmpty())newTab();persistTabs()}){Text("Close all normal tabs")}
+            TextButton(onClick={tabs.filter{it.kind!=TabKind.PRIVATE && !it.pinned}.toList().forEach{it.web?.destroy();tabs.remove(it)};if(tabs.isEmpty())newTab();persistTabs()}){Text("Close unpinned tabs")}
             Spacer(Modifier.height(24.dp))
         }
         if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
@@ -395,47 +408,70 @@ private fun BrowserApp(initialUrl: String? = null) {
 }
 
 @Composable
+private fun Modifier.glassSurface(dark: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val fill = if (dark) Color(0xFF242D3A).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.74f)
+    val edge = if (dark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.92f)
+    return this.shadow(12.dp, shape, clip = false)
+        .background(Brush.linearGradient(listOf(fill, fill.copy(alpha = if(dark) 0.56f else 0.48f))), shape)
+        .border(1.dp, edge, shape)
+}
+
+@Composable
 private fun SettingRow(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,onChange)}}
 
 @Composable
 private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) {
+    val scale by animateFloatAsState(if(enabled) 1f else 0.94f, animationSpec = spring(stiffness = 620f, dampingRatio = 0.72f), label = "action-scale")
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
         Icon(icon, label, tint = if (enabled) Blue else Color(0xFFBBC2CB))
     }
 }
 
 @Composable
 private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
-    val page = if (darkMode) Color(0xFF101318) else Page
-    val surface = if (darkMode) Color(0xFF1B2028) else Color.White
-    val ink = if (darkMode) Color(0xFFF1F3F6) else Ink
-    Column(Modifier.fillMaxSize().background(page).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(75.dp))
-        Text("Kite", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1).sp)
-        Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(38.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(surface)
-            .clickable { onSearch("") }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(10.dp))
-            Text("Search or enter website", color = Muted, fontSize = 14.sp)
-        }
-        Spacer(Modifier.height(34.dp))
-        Text("FAVOURITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(92.dp)) { onOpen(link) } }
-            Column(Modifier.width(92.dp).clip(RoundedCornerShape(17.dp)).background(surface).clickable { onAdd() }.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(42.dp)); Spacer(Modifier.height(9.dp)); Text("Add", color = ink, fontSize = 12.sp) }
+    val page = if (darkMode) Color(0xFF10151D) else Color(0xFFEAF0F8)
+    val surface = if (darkMode) Color(0xFF202B39) else Color.White
+    val ink = if (darkMode) Color(0xFFF1F5FA) else Color(0xFF182536)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(if(darkMode) listOf(Color(0xFF101722), page, Color(0xFF182638)) else listOf(Color(0xFFF7FAFF), page, Color(0xFFE3ECF8))))) {
+        val compact = maxHeight < 650.dp
+        val side = if(maxWidth < 360.dp) 18.dp else 24.dp
+        Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter).padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(if(compact) 34.dp else if(maxHeight > 850.dp) 96.dp else 64.dp))
+            Box(Modifier.size(62.dp).clip(RoundedCornerShape(21.dp)).background(Brush.linearGradient(listOf(Color(0xFF75B9FF), Color(0xFF246FE8)))), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.NearMe, null, tint = Color.White, modifier = Modifier.size(34.dp))
+            }
+            Spacer(Modifier.height(15.dp))
+            Text("Kite", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.5).sp)
+            Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(if(compact) 24.dp else 42.dp))
+            Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(21.dp)).glassSurface(darkMode,21.dp)
+                .clickable { onSearch("") }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(12.dp))
+                Text("Search or enter website", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ArrowForward, null, tint = Blue)
+            }
+            Spacer(Modifier.height(if(compact) 26.dp else 38.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("FAVOURITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.weight(1f)); Text("${shortcuts.size} shortcuts", color = Muted, fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(15.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(maxWidth < 360.dp) 84.dp else 96.dp), darkMode) { onOpen(link) } }
+                Column(Modifier.width(96.dp).clip(RoundedCornerShape(19.dp)).glassSurface(darkMode,19.dp).clickable { onAdd() }.padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(34.dp)); Spacer(Modifier.height(10.dp)); Text("Add", color = ink, fontSize = 12.sp) }
+            }
         }
     }
 }
 
 @Composable
-private fun Favourite(letter: String, name: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(17.dp)).background(Color.White).clickable { onClick() }.padding(vertical = 16.dp),
+private fun Favourite(letter: String, name: String, color: Color, modifier: Modifier, darkMode: Boolean, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(19.dp)).glassSurface(darkMode,19.dp).clickable { onClick() }.padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) {
             Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
         }
-        Spacer(Modifier.height(9.dp)); Text(name, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(9.dp)); Text(name, color = if(darkMode) Color(0xFFEAF1FA) else Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
