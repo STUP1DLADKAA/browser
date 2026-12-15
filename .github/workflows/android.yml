@@ -27,24 +27,37 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Create temporary release signing key
+      - name: Restore persistent Orbit signing identity
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/orbit-signing
+          key: orbit-signing-${{ github.run_id }}
+          restore-keys: |
+            orbit-signing-
+
+      - name: Create Orbit signing identity when needed
         shell: bash
         run: |
-          STORE_PASS="$(openssl rand -hex 24)"
+          mkdir -p "$RUNNER_TEMP/orbit-signing"
+          if [ ! -s "$RUNNER_TEMP/orbit-signing/release.jks" ]; then
+            STORE_PASS="$(openssl rand -hex 24)"
+            echo "$STORE_PASS" > "$RUNNER_TEMP/orbit-signing/store-password"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/orbit-signing/release.jks" \
+              -storepass "$STORE_PASS" \
+              -keypass "$STORE_PASS" \
+              -alias orbit \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Orbit, OU=Android, O=Stupid Labs, C=IN"
+          fi
+          STORE_PASS="$(cat "$RUNNER_TEMP/orbit-signing/store-password")"
           echo "RELEASE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           echo "RELEASE_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/kite-release.jks" \
-            -storepass "$STORE_PASS" \
-            -keypass "$STORE_PASS" \
-            -alias kite \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Kite, OU=Android, O=Stupid Labs, C=IN"
 
       - name: Build signed release APK
         env:
-          RELEASE_STORE_FILE: ${{ runner.temp }}/kite-release.jks
-          RELEASE_KEY_ALIAS: kite
+          RELEASE_STORE_FILE: ${{ runner.temp }}/orbit-signing/release.jks
+          RELEASE_KEY_ALIAS: orbit
         run: gradle :app:assembleRelease --stacktrace
 
       - name: Verify APK package
@@ -55,14 +68,14 @@ jobs:
       - name: Give APK a clear versioned filename
         shell: bash
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "Orbit-Browser-v0.4.0-build-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Orbit-Browser-v0.5.0-build-${GITHUB_RUN_NUMBER}.apk"
 
       - name: Publish APK as the only release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Orbit Browser v0.4.0 · build ${{ github.run_number }}
+          name: Orbit Browser v0.5.0 · build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
-          files: Orbit-Browser-v0.4.0-build-${{ github.run_number }}.apk
+          files: Orbit-Browser-v0.5.0-build-${{ github.run_number }}.apk
