@@ -52,6 +52,11 @@ jobs:
           test -s app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
 
+      - name: Give APK a clear versioned filename
+        shell: bash
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "Kite-Browser-v0.2.0-build-${GITHUB_RUN_NUMBER}.apk"
+
       - name: Publish APK as the only release asset
         uses: softprops/action-gh-release@v2
         with:
@@ -60,4 +65,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
-          files: app/build/outputs/apk/release/app-release.apk
+          files: Kite-Browser-v0.2.0-build-${{ github.run_number }}.apk
