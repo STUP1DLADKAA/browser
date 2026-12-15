@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -218,6 +219,8 @@ private fun BrowserApp() {
                                     WebView(ctx).apply {
                                         layoutParams = ViewGroup.LayoutParams(-1, -1)
                                         settings.javaScriptEnabled = true
+                                        settings.javaScriptCanOpenWindowsAutomatically = !popupBlock
+                                        settings.setSupportMultipleWindows(!popupBlock)
                                         settings.domStorageEnabled = true
                                         settings.loadsImagesAutomatically = true
                                         settings.useWideViewPort = true
@@ -240,6 +243,12 @@ private fun BrowserApp() {
                                                 canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
                                                 progress = 100; persistTabs()
                                             }
+                                            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                                                val host = request?.url?.host ?: return null
+                                                val blocked = setOf("doubleclick.net","googlesyndication.com","googletagservices.com","adservice.google.com","adnxs.com","taboola.com","outbrain.com","adform.net")
+                                                if (adBlock && blocked.any { host == it || host.endsWith(".$it") }) return WebResourceResponse("text/plain","utf-8",204,"Blocked",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
+                                                return null
+                                            }
                                         }
                                         webChromeClient = object : WebChromeClient() {
                                             override fun onProgressChanged(view: WebView?, value: Int) {
@@ -259,7 +268,7 @@ private fun BrowserApp() {
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 9.dp)
-                    .clip(RoundedCornerShape(25.dp)).background(surfaceColor).pointerInput(activeId, tabs.size) { var drag = 0f; detectHorizontalDragGestures(onHorizontalDrag = { _, amount -> drag += amount }, onDragEnd = { if (kotlin.math.abs(drag) > 65f && tabs.size > 1) { val i = tabs.indexOfFirst { it.id == activeId }; val next = (i + if (drag < 0) 1 else -1).coerceIn(0, tabs.lastIndex); activeId = tabs[next].id }; drag = 0f }) }.padding(horizontal = 7.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(25.dp)).background(surfaceColor).pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) { if (gestureEnabled) { var dx=0f; var dy=0f; detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={ val threshold=gestureSensitivity*density; if(kotlin.math.abs(dx)>threshold && tabs.size>1){val i=tabs.indexOfFirst{it.id==activeId};val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex);activeId=tabs[n].id} else if(dy < -threshold){val t=active();if(t!=null){if(t.kind!=TabKind.PRIVATE){val c=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true};t.web?.destroy();tabs.remove(t);if(tabs.isEmpty())newTab() else activeId=tabs.last().id;newTab()}};dx=0f;dy=0f})} }.padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
             ) {
                 BrowserAction(Icons.Default.ChevronLeft, "Back", canBack) { active()?.web?.goBack() }
