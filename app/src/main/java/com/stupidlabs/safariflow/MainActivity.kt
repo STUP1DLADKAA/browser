@@ -3,6 +3,8 @@ package com.stupidlabs.safariflow
 import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.Build
+import android.view.Surface
 import android.view.ViewGroup
 import android.app.DownloadManager
 import android.net.Uri
@@ -82,10 +84,13 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val savedDark = getSharedPreferences("browser", 0).getBoolean("dark_mode", false)
+        setTheme(if (savedDark) R.style.OrbitThemeDark else R.style.OrbitThemeLight)
         window.statusBarColor = android.graphics.Color.rgb(245,245,247)
         window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        if (Build.VERSION.SDK_INT >= 30) window.decorView.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST)
         setContent { BrowserApp(intent?.dataString) }
     }
 }
@@ -117,7 +122,9 @@ private fun BrowserApp(initialUrl: String? = null) {
     var lastClosed by remember { mutableStateOf<ClosedTab?>(null) }
     var gestureEnabled by remember { mutableStateOf(prefs.getBoolean("gestures",true)) }
     var gestureSensitivity by remember { mutableFloatStateOf(prefs.getFloat("gesture_sensitivity",65f)) }
-    var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",false)) }
+    var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",true)) }
+    val adBlocker = remember { AdBlocker(context.applicationContext) }
+    var protectionStatus by remember { mutableStateOf("Loading protection lists…") }
     var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
     var desktop by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
@@ -159,6 +166,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
         t.web?.loadUrl(target); persistTabs()
     }
+    LaunchedEffect(Unit) { adBlocker.load() }
     LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
@@ -222,6 +230,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE))
                                             WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
+                                        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING))
+                                            WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                                 tab.url = url ?: tab.url; address = tab.url; progress = 5
@@ -233,8 +243,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             }
                                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                                 val host = request?.url?.host ?: return null
-                                                val blocked = setOf("doubleclick.net","googlesyndication.com","googletagservices.com","adservice.google.com","adnxs.com","taboola.com","outbrain.com","adform.net")
-                                                if (adBlock && blocked.any { host == it || host.endsWith(".$it") }) return WebResourceResponse("text/plain","utf-8",204,"Blocked",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
+                                                if (adBlock && adBlocker.shouldBlock(host)) return WebResourceResponse("text/plain","utf-8",204,"Blocked",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
                                                 return null
                                             }
                                         }
@@ -257,9 +266,6 @@ private fun BrowserApp(initialUrl: String? = null) {
             if (!fullscreen) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 8.dp)
-                        .shadow(5.dp, RoundedCornerShape(32.dp), clip = false)
-                        .background(surfaceColor, RoundedCornerShape(32.dp))
-                        .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(32.dp))
                         .pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) {
                             if (gestureEnabled) {
                                 var dx=0f; var dy=0f
@@ -284,7 +290,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                         Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
                     Row(
-                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(24.dp)).background(pageColor)
+                        Modifier.weight(1f).height(44.dp).shadow(7.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(surfaceColor)
+                            .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(24.dp))
                             .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
                             .padding(start=12.dp, end=4.dp),
                         verticalAlignment=Alignment.CenterVertically
@@ -389,9 +396,11 @@ private fun BrowserApp(initialUrl: String? = null) {
         if(showSettings) ModalBottomSheet(onDismissRequest={showSettings=false}){
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text("Control Center",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
-            SettingRow("Dark appearance",darkMode){darkMode=it;prefs.edit().putBoolean("dark_mode",it).apply()}
+            SettingRow("Dark appearance",darkMode){darkMode=it;prefs.edit().putBoolean("dark_mode",it).apply();(context as? Activity)?.recreate()}
             SettingRow("Gestures",gestureEnabled){gestureEnabled=it;prefs.edit().putBoolean("gestures",it).apply()}
-            SettingRow("Basic ad blocking",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
+            SettingRow("Ad and tracker protection",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
+            Text(protectionStatus, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+            TextButton(onClick = { protectionStatus = "Updating filter lists…"; adBlocker.refresh { ok -> (context as? Activity)?.runOnUiThread { protectionStatus = if(ok) "Protection lists updated" else "Update failed; keeping downloaded lists" } } }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Update protection lists") }
             SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
             SettingRow("Lock single tab",lockedSingle){lockedSingle=it;prefs.edit().putBoolean("locked_single",it).apply()}
                         Text("Toolbar rows: $toolbarRows",modifier=Modifier.padding(horizontal=20.dp));Slider(toolbarRows.toFloat(),{toolbarRows=it.toInt().coerceIn(1,2);prefs.edit().putInt("toolbar_rows",toolbarRows).apply()},valueRange=1f..2f,steps=0)
