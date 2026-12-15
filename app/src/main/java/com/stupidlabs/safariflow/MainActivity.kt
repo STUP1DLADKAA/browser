@@ -3,6 +3,11 @@ package com.stupidlabs.safariflow
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.ViewGroup
+import android.app.DownloadManager
+import android.net.Uri
+import android.os.Environment
+import org.json.JSONArray
+import org.json.JSONObject
 import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -52,7 +57,9 @@ private val Ink = Color(0xFF17202C)
 private val Muted = Color(0xFF7D8794)
 private val Page = Color(0xFFF4F5F7)
 
-private class BrowserTab(val id: Int, var url: String = "about:blank") {
+private enum class TabKind { NORMAL, PRIVATE, SAFE }
+private data class ClosedTab(val url:String,val title:String,val group:String,val kind:String)
+private class BrowserTab(val id: Int, var url: String = "about:blank", var group:String="Unsorted", var kind:TabKind=TabKind.NORMAL) {
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
@@ -86,6 +93,26 @@ private fun BrowserApp() {
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showLibrary by remember { mutableStateOf("") }
+    var showFind by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var showUndo by remember { mutableStateOf(false) }
+    var lastClosed by remember { mutableStateOf<ClosedTab?>(null) }
+    var gestureEnabled by remember { mutableStateOf(prefs.getBoolean("gestures",true)) }
+    var gestureSensitivity by remember { mutableFloatStateOf(prefs.getFloat("gesture_sensitivity",65f)) }
+    var glass by remember { mutableStateOf(prefs.getBoolean("glass",true)) }
+    var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",false)) }
+    var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
+    var desktop by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
+    var textScale by remember { mutableFloatStateOf(prefs.getFloat("text_scale",100f)) }
+    var toolbarRows by remember { mutableIntStateOf(prefs.getInt("toolbar_rows",1)) }
+    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine","Google") ?: "Google") }
+    var lockedSingle by remember { mutableStateOf(prefs.getBoolean("locked_single",false)) }
+    val groups = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("groups",setOf("Unsorted","Work","Personal")) ?: setOf("Unsorted","Work","Personal")) } }
+    val closedTabs = remember { mutableStateListOf<ClosedTab>() }
+    val snippets = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("snippets",emptySet()) ?: emptySet()) } }
     var showReadingList by remember { mutableStateOf(false) }
     var showAddShortcut by remember { mutableStateOf(false) }
     var shortcutInput by remember { mutableStateOf("") }
@@ -98,9 +125,12 @@ private fun BrowserApp() {
     var canForward by remember { mutableStateOf(false) }
 
     fun active() = tabs.firstOrNull { it.id == activeId }
-    fun newTab() {
-        val t = BrowserTab(nextId++)
-        tabs.add(t); activeId = t.id; address = ""; progress = 0
+    fun persistTabs() { val a=JSONArray(); tabs.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name)) }; prefs.edit().putString("session",a.toString()).apply() }
+    fun newTab(kind:TabKind=TabKind.NORMAL,url:String="about:blank",group:String="Unsorted") {
+        if(lockedSingle && tabs.isNotEmpty()) return
+        val t = BrowserTab(nextId++,url,group,kind)
+        t.title = if(kind==TabKind.PRIVATE) "Private tab" else if(kind==TabKind.SAFE) "Safe workspace" else "New tab"
+        tabs.add(t); activeId = t.id; address = url.takeUnless { it=="about:blank" } ?: ""; progress = 0; persistTabs()
     }
     fun navigate(input: String) {
         val q = input.trim()
@@ -108,14 +138,14 @@ private fun BrowserApp() {
         val target = when {
             q.startsWith("https://") || q.startsWith("http://") -> q
             q.contains(".") && !q.contains(" ") -> "https://$q"
-            else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+            else -> (when(searchEngine) { "DuckDuckGo" -> "https://duckduckgo.com/?q="; "Bing" -> "https://www.bing.com/search?q="; "Brave" -> "https://search.brave.com/search?q="; else -> "https://www.google.com/search?q=" }) + java.net.URLEncoder.encode(q, "UTF-8")
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
-        if (target !in history) { history.add(0, target); while (history.size > 100) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history", history.toSet()).apply() }
-        t.web?.loadUrl(target)
+        if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
+        t.web?.loadUrl(target); persistTabs()
     }
-    LaunchedEffect(Unit) { if (tabs.isEmpty()) newTab() }
+    LaunchedEffect(Unit) { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() }
     LaunchedEffect(activeId) {
         val t = active()
         address = t?.url?.takeUnless { it == "about:blank" } ?: ""
@@ -192,6 +222,8 @@ private fun BrowserApp() {
                                         settings.useWideViewPort = true
                                         settings.loadWithOverviewMode = true
                                         settings.builtInZoomControls = false
+                                        settings.textZoom = textScale.toInt()
+                                        settings.userAgentString = if(desktop) WebSettings.getDefaultUserAgent(ctx).replace("Mobile","X11; Linux x86_64") else WebSettings.getDefaultUserAgent(ctx)
                                         settings.displayZoomControls = false
                                         settings.allowFileAccess = false
                                         settings.allowContentAccess = false
@@ -205,7 +237,7 @@ private fun BrowserApp() {
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
                                                 canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
-                                                progress = 100
+                                                progress = 100; persistTabs()
                                             }
                                         }
                                         webChromeClient = object : WebChromeClient() {
@@ -214,6 +246,7 @@ private fun BrowserApp() {
                                             }
                                             override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
                                         }
+                                        setDownloadListener { url, ua, disposition, mime, _ -> val req=DownloadManager.Request(Uri.parse(url)).apply { setMimeType(mime);addRequestHeader("User-Agent",ua);setTitle(URLUtil.guessFileName(url,disposition,mime));setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,URLUtil.guessFileName(url,disposition,mime)) };runCatching{(ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)} }
                                         tab.web = this
                                         loadUrl(tab.url)
                                     }
@@ -259,6 +292,17 @@ private fun BrowserApp() {
             DropdownMenuItem(text = { Text("Save to reading list") }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { showMenu = false; if (address.isNotBlank() && address !in readingList) { readingList.add(0, address); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() } })
             DropdownMenuItem(text = { Text(if (darkMode) "Light appearance" else "Dark appearance") }, leadingIcon = { Icon(Icons.Default.DarkMode, null) }, onClick = { darkMode = !darkMode; prefs.edit().putBoolean("dark_mode", darkMode).apply(); showMenu = false })
             DropdownMenuItem(text = { Text("Add current page to shortcuts") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { shortcutInput = address; showMenu = false; showAddShortcut = true })
+            DropdownMenuItem(text = { Text("Tabs and groups") }, leadingIcon = { Icon(Icons.Default.Tab,null) }, onClick={showMenu=false;showTabs=true})
+            DropdownMenuItem(text = { Text("Settings / Control Center") }, leadingIcon = { Icon(Icons.Default.Tune,null) }, onClick={showMenu=false;showSettings=true})
+            DropdownMenuItem(text = { Text("Private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff,null) }, onClick={showMenu=false;newTab(TabKind.PRIVATE)})
+            DropdownMenuItem(text = { Text("Safe workspace") }, leadingIcon = { Icon(Icons.Default.Shield,null) }, onClick={showMenu=false;newTab(TabKind.SAFE)})
+            DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = { Icon(Icons.Default.FindInPage,null) }, onClick={showMenu=false;showFind=true})
+            DropdownMenuItem(text = { Text("Desktop site") }, leadingIcon = { Icon(Icons.Default.Computer,null) }, onClick={desktop=!desktop;active()?.web?.settings?.userAgentString=if(desktop) WebSettings.getDefaultUserAgent(context).replace("Mobile","X11; Linux x86_64") else WebSettings.getDefaultUserAgent(context);active()?.web?.reload();showMenu=false})
+            DropdownMenuItem(text = { Text("Fullscreen") }, leadingIcon = { Icon(Icons.Default.Fullscreen,null) }, onClick={fullscreen=!fullscreen;showMenu=false})
+            DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook,null) }, onClick={showMenu=false;showLibrary="Reading list"})
+            DropdownMenuItem(text = { Text("History") }, leadingIcon = { Icon(Icons.Default.History,null) }, onClick={showMenu=false;showLibrary="History"})
+            DropdownMenuItem(text = { Text("Scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;showLibrary="Scrapbook"})
+            DropdownMenuItem(text = { Text("Downloads") }, leadingIcon = { Icon(Icons.Default.Download,null) }, onClick={showMenu=false;showLibrary="Downloads"})
         }
         if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = Color(0xFFF0F2F5)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,12 +319,41 @@ private fun BrowserApp() {
                         Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1)
                     }
                     IconButton(onClick = {
+                        if(item.kind!=TabKind.PRIVATE){val c=ClosedTab(item.url,item.title,item.group,item.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true}
                         item.web?.destroy(); tabs.remove(item)
                         if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
+                        persistTabs()
                     }) { Icon(Icons.Default.Close, "Close tab", tint = Muted) }
                 }
             }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)){groups.forEach{g->AssistChip(onClick={tabs.firstOrNull{it.id==activeId}?.group=g;persistTabs()},label={Text(g)})};AssistChip(onClick={groups.add("Group ${groups.size+1}");prefs.edit().putStringSet("groups",groups.toSet()).apply()},label={Text("+ Group")})}
+            if(closedTabs.isNotEmpty()) TextButton(onClick={val c=closedTabs.removeAt(0);newTab(runCatching{TabKind.valueOf(c.kind)}.getOrDefault(TabKind.NORMAL),c.url,c.group)}){Text("Restore recently closed")}
+            TextButton(onClick={tabs.filter{it.kind!=TabKind.PRIVATE}.toList().forEach{it.web?.destroy();tabs.remove(it)};if(tabs.isEmpty())newTab();persistTabs()}){Text("Close all normal tabs")}
             Spacer(Modifier.height(24.dp))
+        }
+        if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
+        if(showFind) AlertDialog(onDismissRequest={showFind=false},title={Text("Find in page")},text={OutlinedTextField(findQuery,{findQuery=it},singleLine=true)},confirmButton={TextButton(onClick={active()?.web?.findAllAsync(findQuery);showFind=false}){Text("Find")}})
+        if(showSettings) ModalBottomSheet(onDismissRequest={showSettings=false}){
+            Text("Control Center",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
+            SettingRow("Dark appearance",darkMode){darkMode=it;prefs.edit().putBoolean("dark_mode",it).apply()}
+            SettingRow("Liquid glass",glass){glass=it;prefs.edit().putBoolean("glass",it).apply()}
+            SettingRow("Gestures",gestureEnabled){gestureEnabled=it;prefs.edit().putBoolean("gestures",it).apply()}
+            SettingRow("Basic ad blocking",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
+            SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
+            SettingRow("Lock single tab",lockedSingle){lockedSingle=it;prefs.edit().putBoolean("locked_single",it).apply()}
+            Text("Search engine: $searchEngine",modifier=Modifier.padding(horizontal=20.dp));Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp)){listOf("Google","DuckDuckGo","Bing","Brave").forEach{FilterChip(searchEngine==it,{searchEngine=it;prefs.edit().putString("search_engine",it).apply()},label={Text(it)})}}
+            Text("Toolbar rows: $toolbarRows",modifier=Modifier.padding(horizontal=20.dp));Slider(toolbarRows.toFloat(),{toolbarRows=it.toInt().coerceIn(1,2);prefs.edit().putInt("toolbar_rows",toolbarRows).apply()},valueRange=1f..2f,steps=0)
+            Text("Gesture sensitivity: ${gestureSensitivity.toInt()}",modifier=Modifier.padding(horizontal=20.dp));Slider(gestureSensitivity,{gestureSensitivity=it;prefs.edit().putFloat("gesture_sensitivity",it).apply()},valueRange=35f..120f)
+            Text("Page text size: ${textScale.toInt()}%",modifier=Modifier.padding(horizontal=20.dp));Slider(textScale,{textScale=it;prefs.edit().putFloat("text_scale",it).apply();active()?.web?.settings?.textZoom=it.toInt()},valueRange=75f..175f)
+            TextButton(onClick={fullscreen=!fullscreen;showSettings=false}){Text("Toggle fullscreen")};Spacer(Modifier.height(24.dp))
+        }
+        if(showLibrary.isNotBlank()) ModalBottomSheet(onDismissRequest={showLibrary=""}){
+            Text(showLibrary,fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
+            val entries=when(showLibrary){"Bookmarks"->bookmarks;"Reading list"->readingList;"History"->history;else->snippets}
+            entries.toList().forEach{v->Text(v,modifier=Modifier.fillMaxWidth().clickable{if(showLibrary!="Scrapbook"){showLibrary="";navigate(v)}}.padding(14.dp),maxLines=2)}
+            if(showLibrary=="Downloads")Text("Downloads are stored in the Android Downloads folder.",modifier=Modifier.padding(18.dp))
+            if(showLibrary=="Scrapbook")Text("Save snippets by copying selected page text; automatic live page snipping is not supported yet.",modifier=Modifier.padding(18.dp))
+            Spacer(Modifier.height(20.dp))
         }
         if (showReadingList) ModalBottomSheet(onDismissRequest = { showReadingList = false }) {
             Text("Reading list", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
@@ -300,6 +373,8 @@ private fun BrowserApp() {
 }
 
 @Composable
+@Composable private fun SettingRow(label:String,checked:Boolean,onChange:(Boolean)->Unit){Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Switch(checked,onChange)}}
+
 private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, label, tint = if (enabled) Blue else Color(0xFFBBC2CB))
