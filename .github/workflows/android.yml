@@ -1,4 +1,4 @@
-name: Kite Release APK
+name: Orbit Release APK
 
 on:
   push:
@@ -55,13 +55,13 @@ jobs:
       - name: Give APK a clear versioned filename
         shell: bash
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "Kite-Browser-v0.3.0-build-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Orbit-Browser-v0.4.0-build-${GITHUB_RUN_NUMBER}.apk"
 
       - name: Publish APK as the only release asset
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Kite Browser v0.3.0 · build ${{ github.run_number }}
+          name: Orbit Browser v0.4.0 · build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
