@@ -118,8 +118,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var fullscreen by remember { mutableStateOf(false) }
     var textScale by remember { mutableFloatStateOf(prefs.getFloat("text_scale",100f)) }
     var toolbarRows by remember { mutableIntStateOf(prefs.getInt("toolbar_rows",1)) }
-    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine","Google") ?: "Google") }
-    var lockedSingle by remember { mutableStateOf(prefs.getBoolean("locked_single",false)) }
+        var lockedSingle by remember { mutableStateOf(prefs.getBoolean("locked_single",false)) }
     val groups = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("groups",setOf("Unsorted","Work","Personal")) ?: setOf("Unsorted","Work","Personal")) } }
     val closedTabs = remember { mutableStateListOf<ClosedTab>() }
     val snippets = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("snippets",emptySet()) ?: emptySet()) } }
@@ -148,7 +147,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         val target = when {
             q.startsWith("https://") || q.startsWith("http://") -> q
             q.contains(".") && !q.contains(" ") -> "https://$q"
-            else -> (when(searchEngine) { "DuckDuckGo" -> "https://duckduckgo.com/?q="; "Bing" -> "https://www.bing.com/search?q="; "Brave" -> "https://search.brave.com/search?q="; else -> "https://www.google.com/search?q=" }) + java.net.URLEncoder.encode(q, "UTF-8")
+            else -> "https://search.brave.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
@@ -176,7 +175,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
-        Column(Modifier.fillMaxSize().background(pageColor)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).background(pageColor)) {
             if (!fullscreen && progress in 1..99) LinearProgressIndicator(
                 progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
@@ -387,8 +386,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             SettingRow("Basic ad blocking",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
             SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
             SettingRow("Lock single tab",lockedSingle){lockedSingle=it;prefs.edit().putBoolean("locked_single",it).apply()}
-            Text("Search engine: $searchEngine",modifier=Modifier.padding(horizontal=20.dp));Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp)){listOf("Google","DuckDuckGo","Bing","Brave").forEach{FilterChip(searchEngine==it,{searchEngine=it;prefs.edit().putString("search_engine",it).apply()},label={Text(it)})}}
-            Text("Toolbar rows: $toolbarRows",modifier=Modifier.padding(horizontal=20.dp));Slider(toolbarRows.toFloat(),{toolbarRows=it.toInt().coerceIn(1,2);prefs.edit().putInt("toolbar_rows",toolbarRows).apply()},valueRange=1f..2f,steps=0)
+                        Text("Toolbar rows: $toolbarRows",modifier=Modifier.padding(horizontal=20.dp));Slider(toolbarRows.toFloat(),{toolbarRows=it.toInt().coerceIn(1,2);prefs.edit().putInt("toolbar_rows",toolbarRows).apply()},valueRange=1f..2f,steps=0)
             Text("Gesture sensitivity: ${gestureSensitivity.toInt()}",modifier=Modifier.padding(horizontal=20.dp));Slider(gestureSensitivity,{gestureSensitivity=it;prefs.edit().putFloat("gesture_sensitivity",it).apply()},valueRange=35f..120f)
             Text("Page text size: ${textScale.toInt()}%",modifier=Modifier.padding(horizontal=20.dp));Slider(textScale,{textScale=it;prefs.edit().putFloat("text_scale",it).apply();active()?.web?.settings?.textZoom=it.toInt()},valueRange=75f..175f)
             TextButton(onClick={fullscreen=!fullscreen;showSettings=false}){Text("Toggle fullscreen")};Spacer(Modifier.height(24.dp))
@@ -439,82 +437,88 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 @Composable
 private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
-    val page = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
+    val page = if (darkMode) Color(0xFF101114) else Color(0xFFF4F4F6)
     val surface = if (darkMode) Color(0xFF202126) else Color.White
-    val ink = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
+    val ink = if (darkMode) Color(0xFFF7F7F8) else Color(0xFF17181B)
+    val edge = if (darkMode) Color(0xFF34353B) else Color(0xFFE5E5E9)
     BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
-        val availableWidth = maxWidth
-        val availableHeight = maxHeight
-        val compact = availableHeight < 650.dp
-        val side = if(availableWidth < 360.dp) 18.dp else 24.dp
+        val w = maxWidth
+        val h = maxHeight
+        val compact = w < 360.dp || h < 650.dp
+        val side = if (w < 360.dp) 18.dp else 24.dp
         Column(
             Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter)
                 .verticalScroll(rememberScrollState()).padding(horizontal = side),
             horizontalAlignment = Alignment.Start
         ) {
-            Spacer(Modifier.height(if(compact) 34.dp else if(availableHeight > 850.dp) 82.dp else 56.dp))
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Blue),contentAlignment=Alignment.Center) {
-                    Icon(Icons.Default.NearMe,null,tint=Color.White,modifier=Modifier.size(25.dp))
+            Spacer(Modifier.height(if (compact) 28.dp else if (h > 850.dp) 70.dp else 48.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFF2417)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Public, null, tint = Color.White, modifier = Modifier.size(27.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Kite",fontSize=29.sp,fontWeight=FontWeight.Bold,color=ink,letterSpacing=(-1.1).sp)
-                    Text("A calmer way to browse.",fontSize=13.sp,color=Muted)
+                    Text("orbit", fontSize = 31.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.6).sp)
+                    Text("Everything you need. Nothing in the way.", fontSize = 12.sp, color = Muted)
                 }
             }
-            Spacer(Modifier.height(if(compact) 25.dp else 36.dp))
-            Row(
-                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(30.dp))
-                    .background(surface).border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(30.dp))
-                    .clickable { onSearch("") }.padding(horizontal=18.dp),
-                verticalAlignment=Alignment.CenterVertically
+            Spacer(Modifier.height(if (compact) 26.dp else 38.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(surface)
+                    .border(1.dp, edge, RoundedCornerShape(28.dp)).clickable { onSearch("") }
+                    .padding(horizontal = 18.dp, vertical = 17.dp)
             ) {
-                Icon(Icons.Default.Search,null,tint=Muted,modifier=Modifier.size(20.dp))
-                Spacer(Modifier.width(12.dp))
-                Text("Search or enter website",color=Muted,fontSize=14.sp,modifier=Modifier.weight(1f))
-                Icon(Icons.Default.Mic,null,tint=Muted,modifier=Modifier.size(19.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, tint = Color(0xFFFF382D), modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Search or enter an address", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.ArrowOutward, null, tint = Muted, modifier = Modifier.size(18.dp))
+                }
             }
-            Spacer(Modifier.height(if(compact) 30.dp else 42.dp))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Favourites",color=ink,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(if (compact) 30.dp else 42.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Favourites", color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                Text("${shortcuts.size}",color=Muted,fontSize=12.sp)
+                Text("${shortcuts.size}", color = Muted, fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 shortcuts.forEach { link ->
-                    val host=runCatching{java.net.URI(link).host?.removePrefix("www.")}.getOrNull()?:link
-                    Favourite(host.take(1).uppercase(),host,Modifier.width(if(availableWidth<360.dp)116.dp else 132.dp),darkMode){onOpen(link)}
+                    val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
+                    Favourite(host.take(1).uppercase(), host, Modifier.width(if (w < 360.dp) 116.dp else 132.dp), darkMode) { onOpen(link) }
                 }
                 Row(
-                    Modifier.width(112.dp).height(58.dp).clip(RoundedCornerShape(29.dp))
-                        .background(surface).border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(29.dp))
-                        .clickable{onAdd()}.padding(horizontal=15.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center
+                    Modifier.width(112.dp).height(58.dp).clip(RoundedCornerShape(29.dp)).background(surface)
+                        .border(1.dp, edge, RoundedCornerShape(29.dp)).clickable { onAdd() }.padding(horizontal = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Default.Add,"Add shortcut",tint=Blue,modifier=Modifier.size(19.dp))
-                    Spacer(Modifier.width(7.dp));Text("Add",color=ink,fontSize=13.sp,fontWeight=FontWeight.Medium)
+                    Icon(Icons.Default.Add, "Add shortcut", tint = Color(0xFFFF382D), modifier = Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("Add", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
-            Spacer(Modifier.height(34.dp))
-            Text("Continue browsing",color=ink,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (compact) 30.dp else 40.dp))
+            Text("Pick up where you left off", color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(surface)
-                    .border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(22.dp))
-                    .clickable{onSearch("")}.padding(16.dp),
-                verticalAlignment=Alignment.CenterVertically
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(surface)
+                    .border(1.dp, edge, RoundedCornerShape(24.dp)).clickable { onSearch("") }.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.History,null,tint=Muted)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Your next search starts here",color=ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
-                    Text("Search the web or enter a URL",color=Muted,fontSize=12.sp)
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(if (darkMode) Color(0xFF302328) else Color(0xFFFFEFEE)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.History, null, tint = Color(0xFFFF382D))
                 }
-                Icon(Icons.Default.ChevronRight,null,tint=Muted)
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("A fresh page, ready when you are", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(3.dp))
+                    Text("Your next discovery starts here.", color = Muted, fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = Muted)
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(30.dp))
+            Text("Made for the way you browse.", color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(22.dp))
         }
     }
 }
