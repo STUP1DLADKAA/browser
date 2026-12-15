@@ -300,7 +300,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                             )
                             IconButton(onClick={navigate(address)}, modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowForward,"Go",tint=Blue)}
                         } else {
-                            Text(address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
+                            Text(if (address.startsWith("https://search.brave.com/search")) "Search results" else address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
                                 color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
                                 overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
                             IconButton(onClick={active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Refresh,"Reload",tint=Muted,modifier=Modifier.size(18.dp))}
@@ -351,6 +351,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             DropdownMenuItem(text = { Text("Save selected text to scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;active()?.web?.evaluateJavascript("(function(){return window.getSelection().toString()})()"){ value -> val clean=value?.trim()?.trim('"') ?: ""; if(clean.isNotBlank() && clean!="null"){snippets.add(0,clean+"\n"+address);prefs.edit().putStringSet("snippets",snippets.toSet()).apply()} }})
         }
         if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = Color(0xFFF0F2F5)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { newTab(); showTabs = false }) { Text("New tab") }
@@ -379,10 +380,12 @@ private fun BrowserApp(initialUrl: String? = null) {
             if(closedTabs.isNotEmpty()) TextButton(onClick={val c=closedTabs.removeAt(0);newTab(runCatching{TabKind.valueOf(c.kind)}.getOrDefault(TabKind.NORMAL),c.url,c.group)}){Text("Restore recently closed")}
             TextButton(onClick={tabs.filter{it.kind!=TabKind.PRIVATE && !it.pinned}.toList().forEach{it.web?.destroy();tabs.remove(it)};if(tabs.isEmpty())newTab();persistTabs()}){Text("Close unpinned tabs")}
             Spacer(Modifier.height(24.dp))
+            }
         }
         if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
         if(showFind) AlertDialog(onDismissRequest={showFind=false},title={Text("Find in page")},text={OutlinedTextField(findQuery,{findQuery=it},singleLine=true)},confirmButton={TextButton(onClick={active()?.web?.findAllAsync(findQuery);showFind=false}){Text("Find")}})
         if(showSettings) ModalBottomSheet(onDismissRequest={showSettings=false}){
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text("Control Center",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
             SettingRow("Dark appearance",darkMode){darkMode=it;prefs.edit().putBoolean("dark_mode",it).apply()}
             SettingRow("Gestures",gestureEnabled){gestureEnabled=it;prefs.edit().putBoolean("gestures",it).apply()}
@@ -393,27 +396,34 @@ private fun BrowserApp(initialUrl: String? = null) {
             Text("Gesture sensitivity: ${gestureSensitivity.toInt()}",modifier=Modifier.padding(horizontal=20.dp));Slider(gestureSensitivity,{gestureSensitivity=it;prefs.edit().putFloat("gesture_sensitivity",it).apply()},valueRange=35f..120f)
             Text("Page text size: ${textScale.toInt()}%",modifier=Modifier.padding(horizontal=20.dp));Slider(textScale,{textScale=it;prefs.edit().putFloat("text_scale",it).apply();active()?.web?.settings?.textZoom=it.toInt()},valueRange=75f..175f)
             TextButton(onClick={fullscreen=!fullscreen;showSettings=false}){Text("Toggle fullscreen")};Spacer(Modifier.height(24.dp))
+            }
         }
         if(showLibrary.isNotBlank()) ModalBottomSheet(onDismissRequest={showLibrary=""}){
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text(showLibrary,fontSize=23.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
             val entries=when(showLibrary){"Bookmarks"->bookmarks;"Reading list"->readingList;"History"->history;else->snippets}
             entries.toList().forEach{v->Text(v,modifier=Modifier.fillMaxWidth().clickable{if(showLibrary!="Scrapbook"){showLibrary="";navigate(v)}}.padding(14.dp),maxLines=2)}
             if(showLibrary=="Downloads")Text("Downloads are stored in the Android Downloads folder.",modifier=Modifier.padding(18.dp))
             if(showLibrary=="Scrapbook")Text("Save snippets by copying selected page text; automatic live page snipping is not supported yet.",modifier=Modifier.padding(18.dp))
             Spacer(Modifier.height(20.dp))
+            }
         }
         if (showReadingList) ModalBottomSheet(onDismissRequest = { showReadingList = false }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text("Reading list", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
             if (readingList.isEmpty()) Text("Pages saved for later appear here.", color = Muted, modifier = Modifier.padding(22.dp))
             readingList.toList().forEach { link -> Row(Modifier.fillMaxWidth().clickable { showReadingList = false; navigate(link) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(link, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(onClick = { readingList.remove(link); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() }) { Icon(Icons.Default.Delete, "Remove") } } }
+            }
         }
         if (showAddShortcut) AlertDialog(onDismissRequest = { showAddShortcut = false }, title = { Text("Add shortcut") }, text = { OutlinedTextField(value = shortcutInput, onValueChange = { shortcutInput = it }, singleLine = true, label = { Text("Website or domain") }) }, confirmButton = { TextButton(onClick = { val raw = shortcutInput.trim(); val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"; if (raw.isNotBlank() && url !in shortcuts) { shortcuts.add(url); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }; showAddShortcut = false }) { Text("Add") } }, dismissButton = { TextButton(onClick = { showAddShortcut = false }) { Text("Cancel") } })
         if (showBookmarks) ModalBottomSheet(onDismissRequest = { showBookmarks = false }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text("Bookmarks", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
             if (bookmarks.isEmpty()) Text("Saved pages appear here.", color = Muted, modifier = Modifier.padding(22.dp))
             bookmarks.toList().forEach { link ->
                 Text(link, modifier = Modifier.fillMaxWidth().clickable { showBookmarks = false; navigate(link) }.padding(16.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             }
         }
     }
