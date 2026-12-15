@@ -127,7 +127,7 @@ private fun BrowserApp() {
     var canForward by remember { mutableStateOf(false) }
 
     fun active() = tabs.firstOrNull { it.id == activeId }
-    fun persistTabs() { val a=JSONArray(); tabs.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name)) }; prefs.edit().putString("session",a.toString()).apply() }
+    fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name)) }; prefs.edit().putString("session",a.toString()).apply() }
     fun newTab(kind:TabKind=TabKind.NORMAL,url:String="about:blank",group:String="Unsorted") {
         if(lockedSingle && tabs.isNotEmpty()) return
         val t = BrowserTab(nextId++,url,group,kind)
