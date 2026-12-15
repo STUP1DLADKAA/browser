@@ -18,6 +18,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -81,6 +86,13 @@ private fun BrowserApp() {
     var showTabs by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var showReadingList by remember { mutableStateOf(false) }
+    var showAddShortcut by remember { mutableStateOf(false) }
+    var shortcutInput by remember { mutableStateOf("") }
+    var darkMode by remember { mutableStateOf(prefs.getBoolean("dark_mode", false)) }
+    val shortcuts = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("shortcuts", setOf("https://google.com","https://youtube.com","https://wikipedia.org")) ?: emptySet()) } }
+    val readingList = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("reading_list", emptySet()) ?: emptySet()) } }
+    val history = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("history", emptySet()) ?: emptySet()) } }
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
@@ -100,6 +112,7 @@ private fun BrowserApp() {
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
+        if (target !in history) { history.add(0, target); while (history.size > 100) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history", history.toSet()).apply() }
         t.web?.loadUrl(target)
     }
     LaunchedEffect(Unit) { if (tabs.isEmpty()) newTab() }
@@ -112,11 +125,14 @@ private fun BrowserApp() {
     }
     BackHandler(enabled = canBack) { active()?.web?.goBack() }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Page, surface = Page, onSurface = Ink)) {
-        Column(Modifier.fillMaxSize().background(Page)) {
+    val pageColor = if (darkMode) Color(0xFF101318) else Page
+    val surfaceColor = if (darkMode) Color(0xFF1B2028) else Color.White
+    val inkColor = if (darkMode) Color(0xFFF1F3F6) else Ink
+    MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
+        Column(Modifier.fillMaxSize().background(pageColor)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(48.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(17.dp)).background(Color.White)
+                    Modifier.weight(1f).height(48.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(17.dp)).background(surfaceColor)
                         .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
                         .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -162,7 +178,7 @@ private fun BrowserApp() {
                     label = "browser-page-transition"
                 ) { showStartPage ->
                     if (showStartPage || tab == null) {
-                        StartPage(onSearch = { editing = true; address = it }, onOpen = { navigate(it) })
+                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
                     } else {
                         key(tab.id) {
                             AndroidView(
@@ -209,7 +225,7 @@ private fun BrowserApp() {
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 9.dp)
-                    .clip(RoundedCornerShape(25.dp)).background(Color.White).padding(horizontal = 7.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(25.dp)).background(surfaceColor).pointerInput(activeId, tabs.size) { var drag = 0f; detectHorizontalDragGestures(onHorizontalDrag = { _, amount -> drag += amount }, onDragEnd = { if (kotlin.math.abs(drag) > 65f && tabs.size > 1) { val i = tabs.indexOfFirst { it.id == activeId }; val next = (i + if (drag < 0) 1 else -1).coerceIn(0, tabs.lastIndex); activeId = tabs[next].id }; drag = 0f }) }.padding(horizontal = 7.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
             ) {
                 BrowserAction(Icons.Default.ChevronLeft, "Back", canBack) { active()?.web?.goBack() }
@@ -226,7 +242,7 @@ private fun BrowserApp() {
                     }
                 }
                 Box {
-                    IconButton(onClick = { showTabs = true }) { Icon(Icons.Default.Tab, "Tabs", tint = Blue) }
+                    Box(Modifier.combinedClickable(onClick = { showTabs = true }, onLongClick = { newTab() }).padding(10.dp)) { Icon(Icons.Default.Tab, "Tabs", tint = Blue) }
                     Text(tabs.size.toString(), fontSize = 9.sp, color = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd).background(Blue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp))
                 }
@@ -239,6 +255,10 @@ private fun BrowserApp() {
                 onClick = { showMenu = false; showBookmarks = true })
             DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Default.Refresh, null) },
                 onClick = { showMenu = false; active()?.web?.reload() })
+            DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook, null) }, onClick = { showMenu = false; showReadingList = true })
+            DropdownMenuItem(text = { Text("Save to reading list") }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { showMenu = false; if (address.isNotBlank() && address !in readingList) { readingList.add(0, address); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() } })
+            DropdownMenuItem(text = { Text(if (darkMode) "Light appearance" else "Dark appearance") }, leadingIcon = { Icon(Icons.Default.DarkMode, null) }, onClick = { darkMode = !darkMode; prefs.edit().putBoolean("dark_mode", darkMode).apply(); showMenu = false })
+            DropdownMenuItem(text = { Text("Add current page to shortcuts") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { shortcutInput = address; showMenu = false; showAddShortcut = true })
         }
         if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = Color(0xFFF0F2F5)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -262,6 +282,12 @@ private fun BrowserApp() {
             }
             Spacer(Modifier.height(24.dp))
         }
+        if (showReadingList) ModalBottomSheet(onDismissRequest = { showReadingList = false }) {
+            Text("Reading list", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
+            if (readingList.isEmpty()) Text("Pages saved for later appear here.", color = Muted, modifier = Modifier.padding(22.dp))
+            readingList.toList().forEach { link -> Row(Modifier.fillMaxWidth().clickable { showReadingList = false; navigate(link) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(link, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(onClick = { readingList.remove(link); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() }) { Icon(Icons.Default.Delete, "Remove") } } }
+        }
+        if (showAddShortcut) AlertDialog(onDismissRequest = { showAddShortcut = false }, title = { Text("Add shortcut") }, text = { OutlinedTextField(value = shortcutInput, onValueChange = { shortcutInput = it }, singleLine = true, label = { Text("Website or domain") }) }, confirmButton = { TextButton(onClick = { val raw = shortcutInput.trim(); val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"; if (raw.isNotBlank() && url !in shortcuts) { shortcuts.add(url); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }; showAddShortcut = false }) { Text("Add") } }, dismissButton = { TextButton(onClick = { showAddShortcut = false }) { Text("Cancel") } })
         if (showBookmarks) ModalBottomSheet(onDismissRequest = { showBookmarks = false }) {
             Text("Bookmarks", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
             if (bookmarks.isEmpty()) Text("Saved pages appear here.", color = Muted, modifier = Modifier.padding(22.dp))
@@ -281,13 +307,16 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun StartPage(onSearch: (String) -> Unit, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Page).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    val page = if (darkMode) Color(0xFF101318) else Page
+    val surface = if (darkMode) Color(0xFF1B2028) else Color.White
+    val ink = if (darkMode) Color(0xFFF1F3F6) else Ink
+    Column(Modifier.fillMaxSize().background(page).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(75.dp))
-        Text("Kite", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink, letterSpacing = (-1).sp)
+        Text("Kite", fontSize = 34.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1).sp)
         Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(38.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(Color.White)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(surface)
             .clickable { onSearch("") }.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(10.dp))
             Text("Search or enter website", color = Muted, fontSize = 14.sp)
@@ -295,10 +324,9 @@ private fun StartPage(onSearch: (String) -> Unit, onOpen: (String) -> Unit) {
         Spacer(Modifier.height(34.dp))
         Text("FAVOURITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Favourite("G", "Google", Blue, Modifier.weight(1f)) { onOpen("https://google.com") }
-            Favourite("Y", "YouTube", Color(0xFFE53935), Modifier.weight(1f)) { onOpen("https://youtube.com") }
-            Favourite("W", "Wikipedia", Color(0xFF455A64), Modifier.weight(1f)) { onOpen("https://wikipedia.org") }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(92.dp)) { onOpen(link) } }
+            Column(Modifier.width(92.dp).clip(RoundedCornerShape(17.dp)).background(surface).clickable { onAdd() }.padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(42.dp)); Spacer(Modifier.height(9.dp)); Text("Add", color = ink, fontSize = 12.sp) }
         }
     }
 }
