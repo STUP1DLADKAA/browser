@@ -112,7 +112,6 @@ private fun BrowserApp(initialUrl: String? = null) {
     var lastClosed by remember { mutableStateOf<ClosedTab?>(null) }
     var gestureEnabled by remember { mutableStateOf(prefs.getBoolean("gestures",true)) }
     var gestureSensitivity by remember { mutableFloatStateOf(prefs.getFloat("gesture_sensitivity",65f)) }
-    var glass by remember { mutableStateOf(prefs.getBoolean("glass",true)) }
     var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",false)) }
     var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
     var desktop by remember { mutableStateOf(false) }
@@ -166,9 +165,9 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     BackHandler(enabled = fullscreen || canBack) { if(fullscreen) fullscreen=false else active()?.web?.goBack() }
 
-    val pageColor = if (darkMode) Color(0xFF101318) else Page
-    val surfaceColor = if (darkMode) Color(0xFF1B2028) else Color.White
-    val inkColor = if (darkMode) Color(0xFFF1F3F6) else Ink
+    val pageColor = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
+    val surfaceColor = if (darkMode) Color(0xFF202126) else Color.White
+    val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
         val window = (context as? Activity)?.window
         val systemBar = if(darkMode) android.graphics.Color.rgb(16,21,29) else android.graphics.Color.rgb(234,240,248)
@@ -178,43 +177,10 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
         Column(Modifier.fillMaxSize().background(pageColor)) {
-            if (!fullscreen) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).height(50.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(surfaceColor, RoundedCornerShape(19.dp)))
-                        .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
-                        .padding(horizontal = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(9.dp))
-                    if (editing) {
-                        BasicTextField(
-                            value = address, onValueChange = { address = it }, modifier = Modifier.weight(1f),
-                            singleLine = true, textStyle = TextStyle(color = Ink, fontSize = 14.sp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { navigate(address) }),
-                            decorationBox = { inner -> Box {
-                                if (address.isEmpty()) Text("Search or enter website", color = Muted, fontSize = 14.sp)
-                                inner()
-                            } }
-                        )
-                        IconButton(onClick = { navigate(address) }) { Icon(Icons.Default.ArrowForward, "Go", tint = Blue) }
-                    } else {
-                        Text(address.removePrefix("https://").removePrefix("http://").ifBlank { "Search or enter website" },
-                            color = if (address.isBlank()) Muted else Ink, fontSize = 14.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Icon(Icons.Default.Refresh, "Reload", tint = Muted,
-                            modifier = Modifier.size(19.dp).clickable { active()?.web?.reload() })
-                    }
-                }
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreHoriz, "Menu", tint = Ink) }
-            }
-            if (progress in 1..99) LinearProgressIndicator(
+            if (!fullscreen && progress in 1..99) LinearProgressIndicator(
                 progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
             )
-            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val tab = active()
                 AnimatedContent(
@@ -228,7 +194,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                     label = "browser-page-transition"
                 ) { showStartPage ->
                     if (showStartPage || tab == null) {
-                        StartPage(shortcuts = shortcuts, darkMode = darkMode, glass = glass, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
+                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
                     } else {
                         key(tab.id) {
                             AndroidView(
@@ -285,37 +251,78 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
             }
             if (!fullscreen) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 9.dp)
-                    .clip(RoundedCornerShape(25.dp)).then(if(glass) Modifier.glassSurface(darkMode,25.dp) else Modifier.background(surfaceColor, RoundedCornerShape(25.dp))).pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) { if (gestureEnabled) { var dx=0f; var dy=0f; detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={ val threshold=gestureSensitivity*density; if(kotlin.math.abs(dx)>threshold && tabs.size>1){val i=tabs.indexOfFirst{it.id==activeId};val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex);activeId=tabs[n].id} else if(dy < -threshold){val t=active();if(t!=null){if(t.kind!=TabKind.PRIVATE){val c=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true};t.web?.destroy();tabs.remove(t);if(tabs.isEmpty())newTab() else activeId=tabs.last().id;newTab()}};dx=0f;dy=0f})} }.padding(horizontal = 7.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically
-            ) {
-                BrowserAction(Icons.Default.ChevronLeft, "Back", canBack) { active()?.web?.goBack() }
-                BrowserAction(Icons.Default.ChevronRight, "Forward", canForward) { active()?.web?.goForward() }
-                BrowserAction(Icons.Default.Share, "Share", address.isNotBlank()) {
-                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+                        .shadow(5.dp, RoundedCornerShape(32.dp), clip = false)
+                        .background(surfaceColor, RoundedCornerShape(32.dp))
+                        .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(32.dp))
+                        .pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) {
+                            if (gestureEnabled) {
+                                var dx=0f; var dy=0f
+                                detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={
+                                    val threshold=gestureSensitivity*density
+                                    if(kotlin.math.abs(dx)>threshold && tabs.size>1){
+                                        val i=tabs.indexOfFirst{it.id==activeId}; val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex); activeId=tabs[n].id
+                                    } else if(dy < -threshold){
+                                        val t=active()
+                                        if(t!=null){
+                                            if(t.kind!=TabKind.PRIVATE){val closed=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,closed);lastClosed=closed;showUndo=true}
+                                            t.web?.destroy(); tabs.remove(t); if(tabs.isEmpty())newTab() else activeId=tabs.last().id; newTab()
+                                        }
+                                    }
+                                    dx=0f; dy=0f
+                                })
+                            }
+                        }.padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(42.dp)) {
+                        Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
-                    context.startActivity(android.content.Intent.createChooser(i, "Share page"))
-                }
-                BrowserAction(Icons.Default.BookmarkBorder, "Bookmark", address.isNotBlank()) {
-                    if (address.isNotBlank() && address !in bookmarks) {
-                        bookmarks.add(address); prefs.edit().putStringSet("bookmarks", bookmarks.toSet()).apply()
+                    IconButton(onClick={active()?.web?.goForward()}, enabled=canForward, modifier=Modifier.size(42.dp)) {
+                        Icon(Icons.Default.ArrowForward, "Forward", tint=if(canForward) Blue else Muted)
                     }
+                    Row(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(24.dp)).background(pageColor)
+                            .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
+                            .padding(start=12.dp, end=4.dp),
+                        verticalAlignment=Alignment.CenterVertically
+                    ) {
+                        Icon(if(editing || address.isBlank()) Icons.Default.Search else if(address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Language,
+                            null, tint=Muted, modifier=Modifier.size(17.dp))
+                        Spacer(Modifier.width(8.dp))
+                        if(editing) {
+                            BasicTextField(
+                                value=address, onValueChange={address=it}, modifier=Modifier.weight(1f),
+                                singleLine=true, textStyle=TextStyle(color=inkColor,fontSize=13.sp),
+                                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Go),
+                                keyboardActions=KeyboardActions(onGo={navigate(address)}),
+                                decorationBox={inner -> Box(Modifier.weight(1f)){if(address.isEmpty())Text("Search or website",color=Muted,fontSize=13.sp);inner()}}
+                            )
+                            IconButton(onClick={navigate(address)}, modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowForward,"Go",tint=Blue)}
+                        } else {
+                            Text(address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
+                                color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
+                                overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+                            IconButton(onClick={active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Refresh,"Reload",tint=Muted,modifier=Modifier.size(18.dp))}
+                        }
+                    }
+                    Box {
+                        IconButton(onClick={showTabs=true},modifier=Modifier.size(40.dp)) {
+                            Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                        }
+                        Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
+                            modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
+                    }
+                    IconButton(onClick={showMenu=true},modifier=Modifier.size(40.dp)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                 }
-                Box {
-                    Box(Modifier.combinedClickable(onClick = { showTabs = true }, onLongClick = { newTab() }).padding(10.dp)) { Icon(Icons.Default.Tab, "Tabs", tint = Blue) }
-                    Text(tabs.size.toString(), fontSize = 9.sp, color = Color.White,
-                        modifier = Modifier.align(Alignment.TopEnd).background(Blue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp))
+                if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
+                    BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
+                    BrowserAction(Icons.Default.Share,"Share",address.isNotBlank()){val i=android.content.Intent(android.content.Intent.ACTION_SEND).apply{type="text/plain";putExtra(android.content.Intent.EXTRA_TEXT,address)};context.startActivity(android.content.Intent.createChooser(i,"Share page"))}
+                    BrowserAction(Icons.Default.BookmarkBorder,"Bookmark",address.isNotBlank()){if(address.isNotBlank()&&address !in bookmarks){bookmarks.add(address);prefs.edit().putStringSet("bookmarks",bookmarks.toSet()).apply()}}
+                    BrowserAction(Icons.Default.FindInPage,"Find",address.isNotBlank()){showFind=true}
+                    BrowserAction(Icons.Default.Tune,"Controls",true){showSettings=true}
                 }
-            }
-            if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
-                BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
-                BrowserAction(Icons.Default.FindInPage,"Find",address.isNotBlank()){showFind=true}
-                BrowserAction(Icons.Default.Computer,"Desktop",true){desktop=!desktop;active()?.web?.settings?.userAgentString=if(desktop) WebSettings.getDefaultUserAgent(context).replace("Mobile","X11; Linux x86_64") else WebSettings.getDefaultUserAgent(context);active()?.web?.reload()}
-                BrowserAction(Icons.Default.Fullscreen,"Fullscreen",true){fullscreen=true}
-                BrowserAction(Icons.Default.Tune,"Controls",true){showSettings=true}
-            }
             }
         }
         if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
@@ -350,7 +357,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             tabs.sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) }).forEach { item ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
                     .animateContentSize(spring(stiffness = 520f, dampingRatio = 0.82f))
-                    .clip(RoundedCornerShape(18.dp)).then(if(glass) Modifier.glassSurface(darkMode,18.dp) else Modifier.background(surfaceColor, RoundedCornerShape(18.dp)))
+                    .clip(RoundedCornerShape(22.dp)).browserSurface(darkMode,22.dp)
                     .clickable { activeId = item.id; showTabs = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Language, null, tint = Blue); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -377,7 +384,6 @@ private fun BrowserApp(initialUrl: String? = null) {
         if(showSettings) ModalBottomSheet(onDismissRequest={showSettings=false}){
             Text("Control Center",fontSize=24.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(20.dp))
             SettingRow("Dark appearance",darkMode){darkMode=it;prefs.edit().putBoolean("dark_mode",it).apply()}
-            SettingRow("Liquid glass",glass){glass=it;prefs.edit().putBoolean("glass",it).apply()}
             SettingRow("Gestures",gestureEnabled){gestureEnabled=it;prefs.edit().putBoolean("gestures",it).apply()}
             SettingRow("Basic ad blocking",adBlock){adBlock=it;prefs.edit().putBoolean("ad_block",it).apply()}
             SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
@@ -414,13 +420,11 @@ private fun BrowserApp(initialUrl: String? = null) {
 }
 
 @Composable
-private fun Modifier.glassSurface(dark: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier {
+private fun Modifier.browserSurface(dark: Boolean, radius: androidx.compose.ui.unit.Dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    val fill = if (dark) Color(0xFF242D3A).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.74f)
-    val edge = if (dark) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.92f)
-    return this.shadow(12.dp, shape, clip = false)
-        .background(Brush.linearGradient(listOf(fill, fill.copy(alpha = if(dark) 0.56f else 0.48f))), shape)
-        .border(1.dp, edge, shape)
+    val fill = if (dark) Color(0xFF202126) else Color.White
+    val edge = if (dark) Color(0xFF34353B) else Color(0xFFE7E7EB)
+    return this.shadow(4.dp, shape, clip = false).background(fill, shape).border(1.dp, edge, shape)
 }
 
 @Composable
@@ -435,52 +439,101 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun StartPage(shortcuts: List<String>, darkMode: Boolean, glass: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
-    val page = if (darkMode) Color(0xFF10151D) else Color(0xFFEAF0F8)
-    val surface = if (darkMode) Color(0xFF202B39) else Color.White
-    val ink = if (darkMode) Color(0xFFF1F5FA) else Color(0xFF182536)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(if(darkMode) listOf(Color(0xFF101722), page, Color(0xFF182638)) else listOf(Color(0xFFF7FAFF), page, Color(0xFFE3ECF8))))) {
-        // Capture BoxWithConstraints values before entering nested layout/collection lambdas.
+private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    val page = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
+    val surface = if (darkMode) Color(0xFF202126) else Color.White
+    val ink = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
+    BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
         val availableWidth = maxWidth
         val availableHeight = maxHeight
         val compact = availableHeight < 650.dp
         val side = if(availableWidth < 360.dp) 18.dp else 24.dp
-        Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter).verticalScroll(rememberScrollState()).padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(if(compact) 34.dp else if(availableHeight > 850.dp) 96.dp else 64.dp))
-            Box(Modifier.size(62.dp).clip(RoundedCornerShape(21.dp)).background(Brush.linearGradient(listOf(Color(0xFF75B9FF), Color(0xFF246FE8)))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.NearMe, null, tint = Color.White, modifier = Modifier.size(34.dp))
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter)
+                .verticalScroll(rememberScrollState()).padding(horizontal = side),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Spacer(Modifier.height(if(compact) 34.dp else if(availableHeight > 850.dp) 82.dp else 56.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Blue),contentAlignment=Alignment.Center) {
+                    Icon(Icons.Default.NearMe,null,tint=Color.White,modifier=Modifier.size(25.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Kite",fontSize=29.sp,fontWeight=FontWeight.Bold,color=ink,letterSpacing=(-1.1).sp)
+                    Text("A calmer way to browse.",fontSize=13.sp,color=Muted)
+                }
             }
-            Spacer(Modifier.height(15.dp))
-            Text("Kite", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.5).sp)
-            Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
-            Spacer(Modifier.height(if(compact) 24.dp else 42.dp))
-            Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(21.dp)).then(if(glass) Modifier.glassSurface(darkMode,21.dp) else Modifier.background(surface, RoundedCornerShape(21.dp)))
-                .clickable { onSearch("") }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(12.dp))
-                Text("Search or enter website", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ArrowForward, null, tint = Blue)
+            Spacer(Modifier.height(if(compact) 25.dp else 36.dp))
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(30.dp))
+                    .background(surface).border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(30.dp))
+                    .clickable { onSearch("") }.padding(horizontal=18.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Search,null,tint=Muted,modifier=Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Search or enter website",color=Muted,fontSize=14.sp,modifier=Modifier.weight(1f))
+                Icon(Icons.Default.Mic,null,tint=Muted,modifier=Modifier.size(19.dp))
             }
-            Spacer(Modifier.height(if(compact) 26.dp else 38.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("FAVOURITES", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Spacer(Modifier.weight(1f)); Text("${shortcuts.size} shortcuts", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(if(compact) 30.dp else 42.dp))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Text("Favourites",color=ink,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+                Text("${shortcuts.size}",color=Muted,fontSize=12.sp)
             }
-            Spacer(Modifier.height(15.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(availableWidth < 360.dp) 84.dp else 96.dp), darkMode, glass) { onOpen(link) } }
-                Column(Modifier.width(96.dp).clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(surface, RoundedCornerShape(19.dp))).clickable { onAdd() }.padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(34.dp)); Spacer(Modifier.height(10.dp)); Text("Add", color = ink, fontSize = 12.sp) }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                shortcuts.forEach { link ->
+                    val host=runCatching{java.net.URI(link).host?.removePrefix("www.")}.getOrNull()?:link
+                    Favourite(host.take(1).uppercase(),host,Modifier.width(if(availableWidth<360.dp)116.dp else 132.dp),darkMode){onOpen(link)}
+                }
+                Row(
+                    Modifier.width(112.dp).height(58.dp).clip(RoundedCornerShape(29.dp))
+                        .background(surface).border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(29.dp))
+                        .clickable{onAdd()}.padding(horizontal=15.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center
+                ) {
+                    Icon(Icons.Default.Add,"Add shortcut",tint=Blue,modifier=Modifier.size(19.dp))
+                    Spacer(Modifier.width(7.dp));Text("Add",color=ink,fontSize=13.sp,fontWeight=FontWeight.Medium)
+                }
             }
+            Spacer(Modifier.height(34.dp))
+            Text("Continue browsing",color=ink,fontSize=19.sp,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(surface)
+                    .border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(22.dp))
+                    .clickable{onSearch("")}.padding(16.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.History,null,tint=Muted)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Your next search starts here",color=ink,fontSize=14.sp,fontWeight=FontWeight.Medium)
+                    Text("Search the web or enter a URL",color=Muted,fontSize=12.sp)
+                }
+                Icon(Icons.Default.ChevronRight,null,tint=Muted)
+            }
+            Spacer(Modifier.height(28.dp))
         }
     }
 }
 
 @Composable
-private fun Favourite(letter: String, name: String, color: Color, modifier: Modifier, darkMode: Boolean, glass: Boolean, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(if(darkMode) Color(0xFF202B39) else Color.White, RoundedCornerShape(19.dp))).clickable { onClick() }.padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) {
-            Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+private fun Favourite(letter: String, name: String, modifier: Modifier, darkMode: Boolean, onClick: () -> Unit) {
+    val ink = if(darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
+    Row(
+        modifier.height(58.dp).clip(RoundedCornerShape(29.dp))
+            .background(if(darkMode)Color(0xFF202126)else Color.White)
+            .border(1.dp,if(darkMode)Color(0xFF34353B)else Color(0xFFE7E7EB),RoundedCornerShape(29.dp))
+            .clickable{onClick()}.padding(horizontal=12.dp),
+        verticalAlignment=Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(17.dp)).background(if(darkMode)Color(0xFF30323A)else Color(0xFFF0F0F4)),contentAlignment=Alignment.Center) {
+            Text(letter,color=Blue,fontWeight=FontWeight.Bold,fontSize=15.sp)
         }
-        Spacer(Modifier.height(9.dp)); Text(name, color = if(darkMode) Color(0xFFEAF1FA) else Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(9.dp))
+        Text(name,color=ink,fontSize=12.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
