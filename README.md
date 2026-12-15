@@ -14,6 +14,14 @@ Kite's design direction is a clean, minimal browser with thumb-first navigation,
 - Spring-based page transitions and animated address-bar sizing
 - Signed release APK built automatically on every push to `main`
 
+## Implemented prototype features
+- Persistent custom homepage shortcuts and horizontal shortcut scrolling
+- Horizontal tab switching gesture and long-press new-tab action
+- Persistent reading list and recent URL history
+- Light/dark appearance toggle
+
+See [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) for the exact implementation boundary. The full product scope is not complete yet.
+
 ## Product roadmap
 See [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) for the feature brief, phased implementation plan and engine constraints.
 
