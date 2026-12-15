@@ -15,7 +15,12 @@ This is a prototype implementation of the product specification. It is not yet a
 - Tab group labels and basic domain-based close-all action.
 - Long-press tab control to open a tab; swipe on the bottom bar switches tabs and swipe-up closes the active tab then opens a new one.
 - Configurable gesture enablement and sensitivity.
-- Light/dark theme and translucent surface toggle.
+- Light/dark theme with synchronized Android system bars.
+- Adaptive Kite launcher icon (Android 8.0+).
+- Frosted-glass-style translucent surfaces, subtle gradients, borders and elevation on the address bar, bottom navigation, homepage search and shortcut cards; this is a visual approximation, not true backdrop blur.
+- Responsive homepage content width and spacing, including vertical scrolling on shorter screens.
+- Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
+- Pinned tabs: pin/unpin in the tab switcher, pinned-first ordering, persistence across relaunch, and preservation during bulk close of unpinned tabs.
 - Basic request blocking against a small built-in host list; popup window setting.
 - Selected-text capture into a persistent scrapbook list.
 - DownloadManager handoff to Android Downloads.
@@ -29,13 +34,13 @@ This is a prototype implementation of the product specification. It is not yet a
 - “Safe” currently uses the WebView Safe Browsing setting where supported; it is not a separate hardened profile or content safety guarantee.
 - Ad blocking is a small hard-coded host denylist, not maintained filter lists, cosmetic filtering, GDPR handling or overlay removal.
 - Popup blocking controls JavaScript window creation for newly created WebViews; it is not a comprehensive popup/redirect blocker.
-- Tab groups are labels on tabs, not nested stacks or two-level tab bars.
+- Tab groups are labels on tabs, not nested stacks or two-level tab bars. Pinned tabs are a separate ordering/preservation feature.
 - Tab restore persists URL/title metadata, not renderer state, form data or scroll position.
 - Downloads are handed to Android DownloadManager; the app does not yet include a dedicated file manager.
-- Scrapbook is a placeholder library view; automatic page snipping, selected-text capture and live snippet refresh are not implemented.
+- Scrapbook supports saving selected page text; automatic page snipping and live snippet refresh are not implemented.
 - Fullscreen hides Kite's in-app address and toolbar controls; immersive system-bar behavior and landscape-specific layouts still need work.
 - Toolbar row setting is persisted, but the full drag-and-drop 17-action toolbar editor is not implemented.
-- Glass mode currently changes surface translucency; it is not a true iOS-style backdrop blur material.
+- Glass mode uses translucent fills, gradients, borders and elevation; it is not a true iOS-style backdrop blur material.
 
 ## Not implemented / requires a different architecture or additional work
 
