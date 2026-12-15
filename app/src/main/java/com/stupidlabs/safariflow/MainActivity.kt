@@ -475,88 +475,56 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 
 @Composable
 private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
-    val page = if (darkMode) Color(0xFF101114) else Color(0xFFF4F4F6)
+    val page = if (darkMode) Color(0xFF101114) else Color(0xFFF5F5F7)
     val surface = if (darkMode) Color(0xFF202126) else Color.White
     val ink = if (darkMode) Color(0xFFF7F7F8) else Color(0xFF17181B)
     val edge = if (darkMode) Color(0xFF34353B) else Color(0xFFE5E5E9)
     BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
-        val w = maxWidth
-        val h = maxHeight
-        val compact = w < 360.dp || h < 650.dp
-        val side = if (w < 360.dp) 18.dp else 24.dp
+        val compact = maxWidth < 360.dp || maxHeight < 650.dp
         Column(
-            Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter)
-                .verticalScroll(rememberScrollState()).padding(horizontal = side),
-            horizontalAlignment = Alignment.Start
+            Modifier.fillMaxWidth().widthIn(max = 560.dp).align(Alignment.Center)
+                .verticalScroll(rememberScrollState()).padding(horizontal = if(maxWidth < 360.dp) 20.dp else 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(if (compact) 28.dp else if (h > 850.dp) 70.dp else 48.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFFF2417)), contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(42.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("orbit", fontSize = 31.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.6).sp)
-                    Text("Everything you need. Nothing in the way.", fontSize = 12.sp, color = Muted)
-                }
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFFF2417)), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(54.dp))
             }
-            Spacer(Modifier.height(if (compact) 26.dp else 38.dp))
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(surface)
-                    .border(1.dp, edge, RoundedCornerShape(28.dp)).clickable { onSearch("") }
-                    .padding(horizontal = 18.dp, vertical = 17.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Search, null, tint = Color(0xFFFF382D), modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Search or enter an address", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.ArrowOutward, null, tint = Muted, modifier = Modifier.size(18.dp))
-                }
-            }
-            Spacer(Modifier.height(if (compact) 30.dp else 42.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Favourites", color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("${shortcuts.size}", color = Muted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                shortcuts.forEach { link ->
-                    val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
-                    Favourite(host.take(1).uppercase(), host, Modifier.width(if (w < 360.dp) 116.dp else 132.dp), darkMode) { onOpen(link) }
-                }
-                Row(
-                    Modifier.width(112.dp).height(58.dp).clip(RoundedCornerShape(29.dp)).background(surface)
-                        .border(1.dp, edge, RoundedCornerShape(29.dp)).clickable { onAdd() }.padding(horizontal = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(Icons.Default.Add, "Add shortcut", tint = Color(0xFFFF382D), modifier = Modifier.size(19.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Text("Add", color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-            Spacer(Modifier.height(if (compact) 30.dp else 40.dp))
-            Text("Pick up where you left off", color = ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(12.dp))
+            Text("orbit", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.5).sp)
+            Spacer(Modifier.height(if(compact) 26.dp else 36.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(surface)
-                    .border(1.dp, edge, RoundedCornerShape(24.dp)).clickable { onSearch("") }.padding(18.dp),
+                Modifier.fillMaxWidth().height(56.dp).shadow(5.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
+                    .background(surface).border(1.dp, edge, RoundedCornerShape(28.dp))
+                    .clickable { onSearch("") }.padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(if (darkMode) Color(0xFF302328) else Color(0xFFFFEFEE)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.History, null, tint = Color(0xFFFF382D))
-                }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("A fresh page, ready when you are", color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(3.dp))
-                    Text("Your next discovery starts here.", color = Muted, fontSize = 12.sp)
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                Icon(Icons.Default.Search, null, tint = Color(0xFFFF382D), modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(12.dp))
+                Text("Search or enter address", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Icon(Icons.Default.ArrowForward, null, tint = Muted, modifier = Modifier.size(17.dp))
             }
-            Spacer(Modifier.height(30.dp))
-            Text("Made for the way you browse.", color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(22.dp))
+            if(shortcuts.isNotEmpty()) {
+                Spacer(Modifier.height(if(compact) 26.dp else 34.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.Center) {
+                    shortcuts.take(8).forEach { link ->
+                        val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
+                        Column(Modifier.width(72.dp).clickable { onOpen(link) }.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(surface).border(1.dp, edge, RoundedCornerShape(23.dp)), contentAlignment = Alignment.Center) {
+                                Text(host.take(1).uppercase(), color = Color(0xFFFF382D), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Text(host, color = ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Column(Modifier.width(64.dp).clickable { onAdd() }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(23.dp)).background(surface).border(1.dp, edge, RoundedCornerShape(23.dp)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, "Add shortcut", tint = Muted)
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        Text("Add", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            }
         }
     }
 }
