@@ -10,18 +10,18 @@ This is a prototype implementation of the product specification. It is not yet a
 - Opening HTTP/HTTPS links shared from other apps.
 - Persistent bookmarks, reading list and recent URL history.
 - Persistent tab URL/title/group metadata and restore-on-launch.
-- Rounded tab switcher cards with pin/unpin, pinned-first ordering, persistence, close actions and recently closed tab restoration.
+- Chrome-inspired two-column tab grid with page cards, close and pin controls, pinned-first ordering, persistence and recently closed tab restoration.
 - Basic tab categories: normal, private-labelled and safe-labelled; private URLs are excluded from saved history.
 - Tab group labels and basic domain-based close-all action.
 - Long-press tab control to open a tab; swipe on the bottom bar switches tabs and swipe-up closes the active tab then opens a new one.
 - Configurable gesture enablement and sensitivity.
-- Light/dark theme with synchronized Android system bars.
+- Light/dark theme applied to the Android activity, Compose surfaces, system bars, dialogs and WebView color-scheme preference; algorithmic WebView darkening is enabled where supported.
 - Refined adaptive Orbit launcher icon with an original faceted kite mark and deep navy app-icon background (Android 8.0+).
-- Orbit's compact bottom navigation: an opaque rounded pill containing back, address/search, reload, tabs and overflow controls; forward navigation remains available in the overflow menu.
-- Responsive homepage with a restrained Orbit identity header, pill-shaped search field, horizontally scrolling pill favourites and compact continuation card.
+- Orbit's floating bottom navigation: separate raised address/search pill and independent back, tab and menu controls, without a continuous container behind them; forward navigation remains available in the overflow menu.
+- Minimalist start page with centered Orbit identity, one search field and compact shortcut icons.
 - Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
 - Pinned tabs: pin/unpin in the tab switcher, pinned-first ordering, persistence across relaunch, and preservation during bulk close of unpinned tabs.
-- Basic request blocking against a small built-in host list; popup window setting.
+- EasyList and EasyPrivacy maintained filter downloads, daily refresh, cached domain-rule blocking in WebView, plus popup window setting. The current parser handles network host rules only; it does not implement cosmetic CSS selectors, scriptlets, full ABP syntax or Brave Shields parity.
 - Selected-text capture into a persistent scrapbook list.
 - DownloadManager handoff to Android Downloads.
 - Find-in-page, text zoom, desktop user-agent request and toolbar row preference.
@@ -41,7 +41,10 @@ This is a prototype implementation of the product specification. It is not yet a
 - Fullscreen hides Orbit's in-app address and toolbar controls; immersive system-bar behavior and landscape-specific layouts still need work.
 - Toolbar row setting is persisted, but the full drag-and-drop 17-action toolbar editor is not implemented.
 - The interface uses opaque light/dark surfaces, subtle borders and restrained elevation. Liquid Glass/transparency effects were intentionally removed.
-- The app is branded Orbit, uses the user-supplied red-and-white Orbit mark, and applies safe-drawing insets plus compact navigation sizing for narrow phone screens.
+- The app is branded Orbit, uses the user-supplied red-and-white Orbit mark, and applies safe-drawing and keyboard insets plus compact navigation sizing for narrow phone screens.
+- Requests the device's highest supported display mode for smoother UI; actual refresh rate remains controlled by Android and the display.
+- In-app release checking against the repository's latest GitHub release, APK download through Android DownloadManager and an Android package-installer handoff.
+- Google service entry points for Gemini, Gmail, Drive and Translate; these open their web apps in tabs and do not imply private Google API or Gemini model integration.
 
 ## Not implemented / requires a different architecture or additional work
 
@@ -50,7 +53,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Fully customizable gesture action maps, gesture zones and conflict arbitration with web-page scrolling.
 - Customizable menu ordering, priority-based settings, full toolbar editor and arbitrary address-bar item placement.
 - Notes editor attached to a page/snippet, robust scrapbook capture, page snipping with automatic refresh.
-- Filter-list ad/tracker blocking, GDPR controls, cosmetic/overlay filtering and arbitrary page element hiding.
+- Full Brave Shields parity, full Adblock Plus/uBlock filter syntax, cosmetic/overlay filtering, scriptlets, GDPR controls and arbitrary page element hiding.
 - Dedicated in-app file manager, background media service, watch-later playlists and universal media controls.
 - User-script permission/runtime system and Chrome/Firefox/Edge extension compatibility.
 - Gaming mods and UI sound system.
@@ -66,4 +69,4 @@ References:
 
 ## Release verification
 
-Only treat a build as usable after the latest GitHub Actions release workflow succeeds and the generated APK is verified. A successful source commit alone is not a successful build.
+Only treat a build as usable after the latest GitHub Actions release workflow succeeds and the generated APK is verified. A successful source commit alone is not a successful build. The workflow caches and refreshes its generated signing identity between builds; cache loss can reset that identity. The earlier 0.4.0 prototype was signed with a per-run key, so users upgrading from it must uninstall that prototype once before installing 0.5.0. Subsequent updates should install in place while the signing cache remains available.
