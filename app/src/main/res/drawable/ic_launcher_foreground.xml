@@ -4,16 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- A crisp, faceted kite mark: simple silhouette with a directional center. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,13 L89,43 L58,75 L20,49 Z" />
+        android:pathData="M54,14 L88,44 L54,73 L20,44 Z" />
     <path
-        android:fillColor="#A9D7FF"
-        android:pathData="M54,13 L58,75 L20,49 Z" />
+        android:fillColor="#70B8FF"
+        android:pathData="M54,14 L54,73 L20,44 Z" />
+    <path
+        android:fillColor="#2F82E8"
+        android:pathData="M54,14 L88,44 L54,73 Z" />
+    <path
+        android:fillColor="#10284B"
+        android:pathData="M54,34 L68,45 L54,57 L40,45 Z" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M58,75 L75,91 L66,97 L55,86 L44,97 L36,91 Z" />
+        android:pathData="M54,72 C58,78 65,83 72,88 L62,91 L54,84 L46,91 L36,88 C43,83 50,78 54,72 Z" />
     <path
-        android:fillColor="#6EB7FF"
-        android:pathData="M58,75 L55,86 L44,97 L36,91 Z" />
+        android:fillColor="#70B8FF"
+        android:pathData="M54,72 C57,78 61,82 66,86 L62,91 L54,84 Z" />
 </vector>
