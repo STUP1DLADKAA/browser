@@ -440,10 +440,13 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, glass: Boolean
     val surface = if (darkMode) Color(0xFF202B39) else Color.White
     val ink = if (darkMode) Color(0xFFF1F5FA) else Color(0xFF182536)
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(if(darkMode) listOf(Color(0xFF101722), page, Color(0xFF182638)) else listOf(Color(0xFFF7FAFF), page, Color(0xFFE3ECF8))))) {
-        val compact = maxHeight < 650.dp
-        val side = if(maxWidth < 360.dp) 18.dp else 24.dp
+        // Capture BoxWithConstraints values before entering nested layout/collection lambdas.
+        val availableWidth = maxWidth
+        val availableHeight = maxHeight
+        val compact = availableHeight < 650.dp
+        val side = if(availableWidth < 360.dp) 18.dp else 24.dp
         Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter).verticalScroll(rememberScrollState()).padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(if(compact) 34.dp else if(maxHeight > 850.dp) 96.dp else 64.dp))
+            Spacer(Modifier.height(if(compact) 34.dp else if(availableHeight > 850.dp) 96.dp else 64.dp))
             Box(Modifier.size(62.dp).clip(RoundedCornerShape(21.dp)).background(Brush.linearGradient(listOf(Color(0xFF75B9FF), Color(0xFF246FE8)))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.NearMe, null, tint = Color.White, modifier = Modifier.size(34.dp))
             }
@@ -464,7 +467,7 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, glass: Boolean
             }
             Spacer(Modifier.height(15.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(maxWidth < 360.dp) 84.dp else 96.dp), darkMode, glass) { onOpen(link) } }
+                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(availableWidth < 360.dp) 84.dp else 96.dp), darkMode, glass) { onOpen(link) } }
                 Column(Modifier.width(96.dp).clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(surface, RoundedCornerShape(19.dp))).clickable { onAdd() }.padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(34.dp)); Spacer(Modifier.height(10.dp)); Text("Add", color = ink, fontSize = 12.sp) }
             }
         }
