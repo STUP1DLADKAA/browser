@@ -125,7 +125,6 @@ private fun BrowserApp(initialUrl: String? = null) {
     val adBlocker = remember { AdBlocker(context.applicationContext) }
     var protectionStatus by remember { mutableStateOf("Loading protection lists…") }
     var updateStatus by remember { mutableStateOf("Check for updates") }
-    var availableUpdate by remember { mutableStateOf<OrbitRelease?>(null) }
     var updateDownloadId by remember { mutableLongStateOf(prefs.getLong("update_download_id", -1L)) }
     var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
     var desktop by remember { mutableStateOf(false) }
@@ -255,7 +254,25 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             }
                                             override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
                                         }
-                                        setDownloadListener { url, ua, disposition, mime, _ -> val req=DownloadManager.Request(Uri.parse(url)).apply { setMimeType(mime);addRequestHeader("User-Agent",ua);setTitle(URLUtil.guessFileName(url,disposition,mime));setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,URLUtil.guessFileName(url,disposition,mime)) };runCatching{(ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)} }
+                                        setDownloadListener { url, ua, disposition, mime, _ ->
+                                            val filename = URLUtil.guessFileName(url, disposition, mime)
+                                            val req = DownloadManager.Request(Uri.parse(url)).apply {
+                                                setMimeType(mime)
+                                                addRequestHeader("User-Agent", ua)
+                                                android.webkit.CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+                                                setTitle(filename)
+                                                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                                            }
+                                            runCatching {
+                                                val id = (ctx.getSystemService(android.content.Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+                                                if (filename.endsWith(".apk", true)) {
+                                                    updateDownloadId = id
+                                                    prefs.edit().putLong("update_download_id", id).apply()
+                                                    updateStatus = "APK download started. Wait for it to finish, then install it here."
+                                                }
+                                            }
+                                        }
                                         tab.web = this
                                         loadUrl(tab.url)
                                     }
@@ -429,8 +446,8 @@ private fun BrowserApp(initialUrl: String? = null) {
             Divider(modifier = Modifier.padding(vertical = 8.dp))
             Text("Orbit updates", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             Text(updateStatus, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
-            TextButton(onClick = { updateStatus = "Checking for updates…"; OrbitUpdates.check(context.applicationContext) { result -> (context as? Activity)?.runOnUiThread { result.onSuccess { release -> availableUpdate = release; updateStatus = if (release == null) "Orbit is up to date" else "Orbit ${release.version} is available" }.onFailure { updateStatus = "Could not check for updates. Try again later." } } } }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Check for updates") }
-            if (availableUpdate != null) TextButton(onClick = { updateDownloadId = OrbitUpdates.download(context, availableUpdate!!); prefs.edit().putLong("update_download_id", updateDownloadId).apply(); updateStatus = "Downloading update to Downloads…" }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Download update") }
+            TextButton(onClick = { updateStatus = "Opening private GitHub releases…"; newTab(); navigate("https://github.com/STUP1DLADKAA/browser/releases") }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Check for updates") }
+            Text("Sign in to GitHub in this browser if asked. Download the newest Orbit APK from Releases, then return here to install it.", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             if (updateDownloadId >= 0L) TextButton(onClick = { updateStatus = OrbitUpdates.installDownloaded(context, updateDownloadId) }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("Install downloaded update") }
             SettingRow("Block popups",popupBlock){popupBlock=it;prefs.edit().putBoolean("popup_block",it).apply()}
             SettingRow("Lock single tab",lockedSingle){lockedSingle=it;prefs.edit().putBoolean("locked_single",it).apply()}
