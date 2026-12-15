@@ -4,7 +4,6 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.Build
-import android.view.Surface
 import android.view.ViewGroup
 import android.app.DownloadManager
 import android.net.Uri
@@ -90,7 +89,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        if (Build.VERSION.SDK_INT >= 30) window.decorView.setFrameRate(120f, Surface.FRAME_RATE_COMPATIBILITY_AT_LEAST)
+        if (Build.VERSION.SDK_INT >= 30) display?.supportedModes?.maxByOrNull { it.refreshRate }?.let { mode -> window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId } }
         setContent { BrowserApp(intent?.dataString) }
     }
 }
