@@ -65,4 +65,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
-          files: Kite-Browser-v0.3.0-build-${{ github.run_number }}.apk
+          files: Orbit-Browser-v0.4.0-build-${{ github.run_number }}.apk
