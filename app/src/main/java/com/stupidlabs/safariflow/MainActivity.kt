@@ -7,6 +7,13 @@ import android.webkit.*
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -108,7 +115,7 @@ private fun BrowserApp() {
         Column(Modifier.fillMaxSize().background(Page)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(17.dp)).background(Color.White)
+                    Modifier.weight(1f).height(48.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(17.dp)).background(Color.White)
                         .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
                         .padding(horizontal = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -143,48 +150,59 @@ private fun BrowserApp() {
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val tab = active()
-                if (tab == null || tab.url == "about:blank") {
-                    StartPage(onSearch = { editing = true; address = it }, onOpen = { navigate(it) })
-                } else {
-                    key(tab.id) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                WebView(ctx).apply {
-                                    layoutParams = ViewGroup.LayoutParams(-1, -1)
-                                    settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
-                                    settings.loadsImagesAutomatically = true
-                                    settings.useWideViewPort = true
-                                    settings.loadWithOverviewMode = true
-                                    settings.builtInZoomControls = false
-                                    settings.displayZoomControls = false
-                                    settings.allowFileAccess = false
-                                    settings.allowContentAccess = false
-                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                    if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE))
-                                        WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
-                                    webViewClient = object : WebViewClient() {
-                                        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                            tab.url = url ?: tab.url; address = tab.url; progress = 5
+                AnimatedContent(
+                    targetState = tab == null || tab.url == "about:blank",
+                    transitionSpec = {
+                        (fadeIn(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) +
+                            slideInVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) { it / 24 }) togetherWith
+                            (fadeOut(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) +
+                                slideOutVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) { -it / 32 })
+                    },
+                    label = "browser-page-transition"
+                ) { showStartPage ->
+                    if (showStartPage || tab == null) {
+                        StartPage(onSearch = { editing = true; address = it }, onOpen = { navigate(it) })
+                    } else {
+                        key(tab.id) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(-1, -1)
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.loadsImagesAutomatically = true
+                                        settings.useWideViewPort = true
+                                        settings.loadWithOverviewMode = true
+                                        settings.builtInZoomControls = false
+                                        settings.displayZoomControls = false
+                                        settings.allowFileAccess = false
+                                        settings.allowContentAccess = false
+                                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE))
+                                            WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
+                                        webViewClient = object : WebViewClient() {
+                                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                                tab.url = url ?: tab.url; address = tab.url; progress = 5
+                                            }
+                                            override fun onPageFinished(view: WebView?, url: String?) {
+                                                tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
+                                                canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
+                                                progress = 100
+                                            }
                                         }
-                                        override fun onPageFinished(view: WebView?, url: String?) {
-                                            tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
-                                            canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
-                                            progress = 100
+                                        webChromeClient = object : WebChromeClient() {
+                                            override fun onProgressChanged(view: WebView?, value: Int) {
+                                                tab.progress = value; progress = value
+                                            }
+                                            override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
                                         }
+                                        tab.web = this
+                                        loadUrl(tab.url)
                                     }
-                                    webChromeClient = object : WebChromeClient() {
-                                        override fun onProgressChanged(view: WebView?, value: Int) {
-                                            tab.progress = value; progress = value
-                                        }
-                                        override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
-                                    }
-                                    tab.web = this
-                                    loadUrl(tab.url)
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
