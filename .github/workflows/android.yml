@@ -8,10 +8,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: release-apk-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   release:
     name: Build and publish signed release APK
@@ -31,15 +27,16 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      # A per-run signing key keeps this test build self-contained.
-      # Each APK is installable, but a later build must be installed as a
-      # fresh app because the temporary signing key changes on every run.
       - name: Create temporary release signing key
+        shell: bash
         run: |
+          STORE_PASS="$(openssl rand -hex 24)"
+          echo "RELEASE_STORE_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "RELEASE_KEY_PASSWORD=$STORE_PASS" >> "$GITHUB_ENV"
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/safariflow-release.jks" \
-            -storepass "${{ secrets.RELEASE_STORE_PASSWORD || 'SafariFlow-CI-Temporary-2026' }}" \
-            -keypass "${{ secrets.RELEASE_KEY_PASSWORD || 'SafariFlow-CI-Temporary-2026' }}" \
+            -storepass "$STORE_PASS" \
+            -keypass "$STORE_PASS" \
             -alias safariflow \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=SafariFlow, OU=Android, O=Stupid Labs, C=IN"
@@ -47,9 +44,7 @@ jobs:
       - name: Build signed release APK
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/safariflow-release.jks
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'SafariFlow-CI-Temporary-2026' }}
           RELEASE_KEY_ALIAS: safariflow
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'SafariFlow-CI-Temporary-2026' }}
         run: gradle :app:assembleRelease --stacktrace
 
       - name: Verify APK package
