@@ -43,7 +43,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - The interface uses opaque light/dark surfaces, subtle borders and restrained elevation. Liquid Glass/transparency effects were intentionally removed.
 - The app is branded Orbit, uses the user-supplied red-and-white Orbit mark, and applies safe-drawing and keyboard insets plus compact navigation sizing for narrow phone screens.
 - Requests the device's highest supported display mode for smoother UI; actual refresh rate remains controlled by Android and the display.
-- In-app release checking against the repository's latest GitHub release, APK download through Android DownloadManager and an Android package-installer handoff.
+- In-app update path that opens the private GitHub Releases page, forwards the signed-in WebView session cookie to APK downloads, records the APK download and hands it to Android's package installer. Users must be signed in to GitHub in Orbit to download from this private repository.
 - Google service entry points for Gemini, Gmail, Drive and Translate; these open their web apps in tabs and do not imply private Google API or Gemini model integration.
 
 ## Not implemented / requires a different architecture or additional work
