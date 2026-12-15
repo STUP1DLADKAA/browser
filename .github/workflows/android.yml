@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: orbit-release
+  cancel-in-progress: true
+
 jobs:
   release:
     name: Build and publish signed release APK
