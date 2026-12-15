@@ -1,5 +1,6 @@
 package com.stupidlabs.safariflow
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.ViewGroup
@@ -25,6 +26,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -46,9 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -170,6 +169,13 @@ private fun BrowserApp(initialUrl: String? = null) {
     val pageColor = if (darkMode) Color(0xFF101318) else Page
     val surfaceColor = if (darkMode) Color(0xFF1B2028) else Color.White
     val inkColor = if (darkMode) Color(0xFFF1F3F6) else Ink
+    SideEffect {
+        val window = (context as? Activity)?.window
+        val systemBar = if(darkMode) android.graphics.Color.rgb(16,21,29) else android.graphics.Color.rgb(234,240,248)
+        window?.statusBarColor = systemBar
+        window?.navigationBarColor = systemBar
+        window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+    }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
         Column(Modifier.fillMaxSize().background(pageColor)) {
             if (!fullscreen) {
@@ -222,7 +228,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                     label = "browser-page-transition"
                 ) { showStartPage ->
                     if (showStartPage || tab == null) {
-                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
+                        StartPage(shortcuts = shortcuts, darkMode = darkMode, glass = glass, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
                     } else {
                         key(tab.id) {
                             AndroidView(
@@ -429,14 +435,14 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun StartPage(shortcuts: List<String>, darkMode: Boolean, glass: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
     val page = if (darkMode) Color(0xFF10151D) else Color(0xFFEAF0F8)
     val surface = if (darkMode) Color(0xFF202B39) else Color.White
     val ink = if (darkMode) Color(0xFFF1F5FA) else Color(0xFF182536)
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(if(darkMode) listOf(Color(0xFF101722), page, Color(0xFF182638)) else listOf(Color(0xFFF7FAFF), page, Color(0xFFE3ECF8))))) {
         val compact = maxHeight < 650.dp
         val side = if(maxWidth < 360.dp) 18.dp else 24.dp
-        Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter).padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().widthIn(max = 620.dp).align(Alignment.TopCenter).verticalScroll(rememberScrollState()).padding(horizontal = side), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(if(compact) 34.dp else if(maxHeight > 850.dp) 96.dp else 64.dp))
             Box(Modifier.size(62.dp).clip(RoundedCornerShape(21.dp)).background(Brush.linearGradient(listOf(Color(0xFF75B9FF), Color(0xFF246FE8)))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.NearMe, null, tint = Color.White, modifier = Modifier.size(34.dp))
@@ -445,7 +451,7 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
             Text("Kite", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-1.5).sp)
             Text("A calmer way to browse.", color = Muted, fontSize = 14.sp)
             Spacer(Modifier.height(if(compact) 24.dp else 42.dp))
-            Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(21.dp)).glassSurface(darkMode,21.dp)
+            Row(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(21.dp)).then(if(glass) Modifier.glassSurface(darkMode,21.dp) else Modifier.background(surface, RoundedCornerShape(21.dp)))
                 .clickable { onSearch("") }.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(12.dp))
                 Text("Search or enter website", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -458,16 +464,16 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
             }
             Spacer(Modifier.height(15.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(maxWidth < 360.dp) 84.dp else 96.dp), darkMode) { onOpen(link) } }
-                Column(Modifier.width(96.dp).clip(RoundedCornerShape(19.dp)).glassSurface(darkMode,19.dp).clickable { onAdd() }.padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(34.dp)); Spacer(Modifier.height(10.dp)); Text("Add", color = ink, fontSize = 12.sp) }
+                shortcuts.forEach { link -> val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link; Favourite(host.take(1).uppercase(), host, Blue, Modifier.width(if(maxWidth < 360.dp) 84.dp else 96.dp), darkMode, glass) { onOpen(link) } }
+                Column(Modifier.width(96.dp).clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(surface, RoundedCornerShape(19.dp))).clickable { onAdd() }.padding(vertical = 15.dp), horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.Add, "Add shortcut", tint = Blue, modifier = Modifier.size(34.dp)); Spacer(Modifier.height(10.dp)); Text("Add", color = ink, fontSize = 12.sp) }
             }
         }
     }
 }
 
 @Composable
-private fun Favourite(letter: String, name: String, color: Color, modifier: Modifier, darkMode: Boolean, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(19.dp)).glassSurface(darkMode,19.dp).clickable { onClick() }.padding(vertical = 16.dp),
+private fun Favourite(letter: String, name: String, color: Color, modifier: Modifier, darkMode: Boolean, glass: Boolean, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(19.dp)).then(if(glass) Modifier.glassSurface(darkMode,19.dp) else Modifier.background(if(darkMode) Color(0xFF202B39) else Color.White, RoundedCornerShape(19.dp))).clickable { onClick() }.padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(color), contentAlignment = Alignment.Center) {
             Text(letter, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
