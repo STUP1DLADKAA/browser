@@ -93,7 +93,7 @@ class AdBlocker(private val context: Context) {
             lines.forEach { raw ->
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("!") || line.startsWith("[") ||
-                    line.contains("$") || line.contains("*") && !line.startsWith("||")) return@forEach
+                    line.contains("*") && !line.startsWith("||")) return@forEach
                 val exception = line.startsWith("@@")
                 val candidate = if (exception) line.removePrefix("@@") else line
                 val match = domainRule.find(candidate) ?: return@forEach
