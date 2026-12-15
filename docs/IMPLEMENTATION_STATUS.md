@@ -7,6 +7,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Android WebView navigation, address/search bar, reload, back/forward and sharing.
 - Google, DuckDuckGo, Bing and Brave search URL selection.
 - Custom homepage speed-dial shortcuts with persistent storage and horizontal scrolling.
+- Opening HTTP/HTTPS links shared from other apps.
 - Persistent bookmarks, reading list and recent URL history.
 - Persistent tab URL/title/group metadata and restore-on-launch.
 - Tab switcher with close actions, recently closed tab restoration and undo-close.
@@ -16,6 +17,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Configurable gesture enablement and sensitivity.
 - Light/dark theme and translucent surface toggle.
 - Basic request blocking against a small built-in host list; popup window setting.
+- Selected-text capture into a persistent scrapbook list.
 - DownloadManager handoff to Android Downloads.
 - Find-in-page, text zoom, desktop user-agent request and toolbar row preference.
 - Settings / quick-control sheet, fullscreen state toggle, shortcut creation and reading list UI.
@@ -31,7 +33,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Tab restore persists URL/title metadata, not renderer state, form data or scroll position.
 - Downloads are handed to Android DownloadManager; the app does not yet include a dedicated file manager.
 - Scrapbook is a placeholder library view; automatic page snipping, selected-text capture and live snippet refresh are not implemented.
-- Fullscreen is a state toggle; immersive system-bar behavior and landscape-specific layouts still need work.
+- Fullscreen hides Kite's in-app address and toolbar controls; immersive system-bar behavior and landscape-specific layouts still need work.
 - Toolbar row setting is persisted, but the full drag-and-drop 17-action toolbar editor is not implemented.
 - Glass mode currently changes surface translucency; it is not a true iOS-style backdrop blur material.
 
