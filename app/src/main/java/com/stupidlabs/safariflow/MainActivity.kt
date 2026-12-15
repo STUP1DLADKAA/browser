@@ -162,6 +162,7 @@ private fun BrowserApp() {
     val inkColor = if (darkMode) Color(0xFFF1F3F6) else Ink
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
         Column(Modifier.fillMaxSize().background(pageColor)) {
+            if (!fullscreen) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1f).height(48.dp).animateContentSize(animationSpec = spring(stiffness = 500f, dampingRatio = 0.86f)).clip(RoundedCornerShape(17.dp)).background(surfaceColor)
@@ -197,6 +198,7 @@ private fun BrowserApp() {
                 progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
             )
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val tab = active()
                 AnimatedContent(
@@ -266,6 +268,7 @@ private fun BrowserApp() {
                     }
                 }
             }
+            if (!fullscreen) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 9.dp)
                     .clip(RoundedCornerShape(25.dp)).background(surfaceColor).pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) { if (gestureEnabled) { var dx=0f; var dy=0f; detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={ val threshold=gestureSensitivity*density; if(kotlin.math.abs(dx)>threshold && tabs.size>1){val i=tabs.indexOfFirst{it.id==activeId};val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex);activeId=tabs[n].id} else if(dy < -threshold){val t=active();if(t!=null){if(t.kind!=TabKind.PRIVATE){val c=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true};t.web?.destroy();tabs.remove(t);if(tabs.isEmpty())newTab() else activeId=tabs.last().id;newTab()}};dx=0f;dy=0f})} }.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -289,6 +292,14 @@ private fun BrowserApp() {
                     Text(tabs.size.toString(), fontSize = 9.sp, color = Color.White,
                         modifier = Modifier.align(Alignment.TopEnd).background(Blue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp))
                 }
+            }
+            if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
+                BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
+                BrowserAction(Icons.Default.FindInPage,"Find",address.isNotBlank()){showFind=true}
+                BrowserAction(Icons.Default.Computer,"Desktop",true){desktop=!desktop;active()?.web?.settings?.userAgentString=if(desktop) WebSettings.getDefaultUserAgent(context).replace("Mobile","X11; Linux x86_64") else WebSettings.getDefaultUserAgent(context);active()?.web?.reload()}
+                BrowserAction(Icons.Default.Fullscreen,"Fullscreen",true){fullscreen=true}
+                BrowserAction(Icons.Default.Tune,"Controls",true){showSettings=true}
+            }
             }
         }
         if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
