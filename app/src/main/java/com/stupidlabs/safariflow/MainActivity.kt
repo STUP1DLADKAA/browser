@@ -79,8 +79,8 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(244,245,247)
-        window.navigationBarColor = android.graphics.Color.rgb(244,245,247)
+        window.statusBarColor = android.graphics.Color.rgb(245,245,247)
+        window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         setContent { BrowserApp(intent?.dataString) }
@@ -170,7 +170,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
         val window = (context as? Activity)?.window
-        val systemBar = if(darkMode) android.graphics.Color.rgb(16,21,29) else android.graphics.Color.rgb(234,240,248)
+        val systemBar = if(darkMode) android.graphics.Color.rgb(17,18,22) else android.graphics.Color.rgb(245,245,247)
         window?.statusBarColor = systemBar
         window?.navigationBarColor = systemBar
         window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -279,9 +279,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                     IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(42.dp)) {
                         Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
-                    IconButton(onClick={active()?.web?.goForward()}, enabled=canForward, modifier=Modifier.size(42.dp)) {
-                        Icon(Icons.Default.ArrowForward, "Forward", tint=if(canForward) Blue else Muted)
-                    }
                     Row(
                         Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(24.dp)).background(pageColor)
                             .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
@@ -297,7 +294,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 singleLine=true, textStyle=TextStyle(color=inkColor,fontSize=13.sp),
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Go),
                                 keyboardActions=KeyboardActions(onGo={navigate(address)}),
-                                decorationBox={inner -> Box(Modifier.weight(1f)){if(address.isEmpty())Text("Search or website",color=Muted,fontSize=13.sp);inner()}}
+                                decorationBox={inner -> Box { if(address.isEmpty())Text("Search or website",color=Muted,fontSize=13.sp); inner() }}
                             )
                             IconButton(onClick={navigate(address)}, modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowForward,"Go",tint=Blue)}
                         } else {
@@ -330,6 +327,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                 onClick = { showMenu = false; newTab() })
             DropdownMenuItem(text = { Text("Bookmarks") }, leadingIcon = { Icon(Icons.Default.Bookmarks, null) },
                 onClick = { showMenu = false; showBookmarks = true })
+            DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
+                onClick = { showMenu = false; if(canForward) active()?.web?.goForward() })
             DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Default.Refresh, null) },
                 onClick = { showMenu = false; active()?.web?.reload() })
             DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook, null) }, onClick = { showMenu = false; showReadingList = true })
