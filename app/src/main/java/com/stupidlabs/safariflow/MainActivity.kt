@@ -74,13 +74,13 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(244,245,247)
         window.decorView.systemUiVisibility =
             android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContent { BrowserApp() }
+        setContent { BrowserApp(intent?.dataString) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun BrowserApp() {
+private fun BrowserApp(initialUrl: String? = null) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val prefs = remember { context.getSharedPreferences("browser", 0) }
@@ -147,7 +147,7 @@ private fun BrowserApp() {
         if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
         t.web?.loadUrl(target); persistTabs()
     }
-    LaunchedEffect(Unit) { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() }
+    LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
         address = t?.url?.takeUnless { it == "about:blank" } ?: ""
@@ -155,7 +155,7 @@ private fun BrowserApp() {
         canBack = t?.web?.canGoBack() == true
         canForward = t?.web?.canGoForward() == true
     }
-    BackHandler(enabled = canBack) { active()?.web?.goBack() }
+    BackHandler(enabled = fullscreen || canBack) { if(fullscreen) fullscreen=false else active()?.web?.goBack() }
 
     val pageColor = if (darkMode) Color(0xFF101318) else Page
     val surfaceColor = if (darkMode) Color(0xFF1B2028) else Color.White
@@ -324,6 +324,7 @@ private fun BrowserApp() {
             DropdownMenuItem(text = { Text("History") }, leadingIcon = { Icon(Icons.Default.History,null) }, onClick={showMenu=false;showLibrary="History"})
             DropdownMenuItem(text = { Text("Scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;showLibrary="Scrapbook"})
             DropdownMenuItem(text = { Text("Downloads") }, leadingIcon = { Icon(Icons.Default.Download,null) }, onClick={showMenu=false;showLibrary="Downloads"})
+            DropdownMenuItem(text = { Text("Save selected text to scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;active()?.web?.evaluateJavascript("(function(){return window.getSelection().toString()})()"){ value -> val clean=value?.trim()?.trim('"') ?: ""; if(clean.isNotBlank() && clean!="null"){snippets.add(0,clean+"\n"+address);prefs.edit().putStringSet("snippets",snippets.toSet()).apply()} }})
         }
         if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = Color(0xFFF0F2F5)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
