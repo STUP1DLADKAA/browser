@@ -82,9 +82,9 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         val savedDark = getSharedPreferences("browser", 0).getBoolean("dark_mode", false)
         setTheme(if (savedDark) R.style.OrbitThemeDark else R.style.OrbitThemeLight)
+        super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(245,245,247)
         window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
         window.decorView.systemUiVisibility =
@@ -168,7 +168,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
         t.web?.loadUrl(target); persistTabs()
     }
-    LaunchedEffect(Unit) { adBlocker.load() }
+    LaunchedEffect(Unit) { adBlocker.load(); protectionStatus = "Maintained ad and tracker domain lists; automatic daily refresh" }
     LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
@@ -369,7 +369,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             DropdownMenuItem(text = { Text("Downloads") }, leadingIcon = { Icon(Icons.Default.Download,null) }, onClick={showMenu=false;showLibrary="Downloads"})
             DropdownMenuItem(text = { Text("Save selected text to scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;active()?.web?.evaluateJavascript("(function(){return window.getSelection().toString()})()"){ value -> val clean=value?.trim()?.trim('"') ?: ""; if(clean.isNotBlank() && clean!="null"){snippets.add(0,clean+"\n"+address);prefs.edit().putStringSet("snippets",snippets.toSet()).apply()} }})
         }
-        if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = Color(0xFFF0F2F5)) {
+        if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = surfaceColor) {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
