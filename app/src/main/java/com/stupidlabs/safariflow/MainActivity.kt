@@ -365,24 +365,38 @@ private fun BrowserApp(initialUrl: String? = null) {
                 Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { newTab(); showTabs = false }) { Text("New tab") }
             }
-            tabs.sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) }).forEach { item ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
-                    .animateContentSize(spring(stiffness = 520f, dampingRatio = 0.82f))
-                    .clip(RoundedCornerShape(22.dp)).browserSurface(darkMode,22.dp)
-                    .clickable { activeId = item.id; showTabs = false }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Language, null, tint = Blue); Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1)
-                        if(item.pinned) Text("PINNED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            val orderedTabs = tabs.sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) })
+            orderedTabs.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { item ->
+                        Column(
+                            Modifier.weight(1f).padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp))
+                                .browserSurface(darkMode, 18.dp).clickable { activeId = item.id; showTabs = false }
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(92.dp).background(if(darkMode) Color(0xFF17181D) else Color(0xFFF1F2F5)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Language, null, tint = if(darkMode) Color(0xFF777D89) else Color(0xFF9AA1AC), modifier = Modifier.size(32.dp))
+                                if(item.pinned) Text("PINNED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
+                            }
+                            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(runCatching { java.net.URI(item.url).host ?: item.url }.getOrDefault(item.url), color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                IconButton(onClick = {
+                                    if(item.kind!=TabKind.PRIVATE){val c=ClosedTab(item.url,item.title,item.group,item.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true}
+                                    item.web?.destroy(); tabs.remove(item)
+                                    if(tabs.isEmpty()) newTab() else if(activeId==item.id) activeId=tabs.last().id
+                                    persistTabs()
+                                }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close tab", tint = Muted, modifier = Modifier.size(17.dp)) }
+                            }
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
+                                IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.PushPin, if(item.pinned) "Unpin tab" else "Pin tab", tint = if(item.pinned) Blue else Muted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
                     }
-                    IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }) { Icon(Icons.Default.PushPin, if(item.pinned) "Unpin tab" else "Pin tab", tint = if(item.pinned) Blue else Muted) }
-                    IconButton(onClick = {
-                        if(item.kind!=TabKind.PRIVATE){val c=ClosedTab(item.url,item.title,item.group,item.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true}
-                        item.web?.destroy(); tabs.remove(item)
-                        if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
-                        persistTabs()
-                    }) { Icon(Icons.Default.Close, "Close tab", tint = Muted) }
+                    if(pair.size==1) Spacer(Modifier.weight(1f))
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)){groups.forEach{g->AssistChip(onClick={tabs.firstOrNull{it.id==activeId}?.group=g;persistTabs()},label={Text(g)})};AssistChip(onClick={groups.add("Group ${groups.size+1}");prefs.edit().putStringSet("groups",groups.toSet()).apply()},label={Text("+ Group")})}
