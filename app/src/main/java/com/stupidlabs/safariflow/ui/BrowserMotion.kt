@@ -4,10 +4,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 
-/** Interruptible spring for compact browser controls and cards. */
+/** Crisp, interruptible motion for compact browser controls. */
 fun <T> browserSpring(): SpringSpec<T> =
-    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 650f)
+    spring(dampingRatio = 0.88f, stiffness = 1050f)
 
-/** Lower-stiffness spring for larger spatial and container transitions. */
+/** Quick, restrained spring for larger browser surfaces and toolbar transitions. */
 fun <T> browserSoftSpring(): SpringSpec<T> =
-    spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 360f)
+    spring(dampingRatio = 0.92f, stiffness = 720f)
