@@ -3,7 +3,6 @@ package com.stupidlabs.safariflow
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Build
 import android.view.ViewGroup
