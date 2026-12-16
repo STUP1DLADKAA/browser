@@ -408,50 +408,91 @@ private fun BrowserApp(initialUrl: String? = null) {
             DropdownMenuItem(text = { Text("Downloads") }, leadingIcon = { Icon(Icons.Default.Download,null) }, onClick={showMenu=false;showLibrary="Downloads"})
             DropdownMenuItem(text = { Text("Save selected text to scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;active()?.web?.evaluateJavascript("(function(){return window.getSelection().toString()})()"){ value -> val clean=value?.trim()?.trim('"') ?: ""; if(clean.isNotBlank() && clean!="null"){snippets.add(0,clean+"\n"+address);prefs.edit().putStringSet("snippets",snippets.toSet()).apply()} }})
         }
-        if (showTabs) ModalBottomSheet(onDismissRequest = { showTabs = false }, containerColor = surfaceColor) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Tabs", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(onClick = { newTab(); showTabs = false }) { Text("New tab") }
-            }
-            val orderedTabs = tabs.sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) })
-            orderedTabs.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { item ->
-                        Column(
-                            Modifier.weight(1f).padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp))
-                                .browserSurface(darkMode, 18.dp).clickable { activeId = item.id; showTabs = false }
-                        ) {
-                            Box(Modifier.fillMaxWidth().height(92.dp).background(if(darkMode) Color(0xFF17181D) else Color(0xFFF1F2F5)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Language, null, tint = if(darkMode) Color(0xFF777D89) else Color(0xFF9AA1AC), modifier = Modifier.size(32.dp))
-                                if(item.pinned) Text("PINNED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
-                            }
-                            Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(runCatching { java.net.URI(item.url).host ?: item.url }.getOrDefault(item.url), color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                IconButton(onClick = {
-                                    if(item.kind!=TabKind.PRIVATE){val c=ClosedTab(item.url,item.title,item.group,item.kind.name);closedTabs.add(0,c);lastClosed=c;showUndo=true}
-                                    item.web?.destroy(); tabs.remove(item)
-                                    if(tabs.isEmpty()) newTab() else if(activeId==item.id) activeId=tabs.last().id
-                                    persistTabs()
-                                }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close tab", tint = Muted, modifier = Modifier.size(17.dp)) }
-                            }
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-                                IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Default.PushPin, if(item.pinned) "Unpin tab" else "Pin tab", tint = if(item.pinned) Blue else Muted, modifier = Modifier.size(15.dp))
-                                }
-                            }
+        if (showTabs) Dialog(onDismissRequest = { showTabs = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            val filteredTabs = tabs.filter { tabSearch.isBlank() || it.title.contains(tabSearch, true) || it.url.contains(tabSearch, true) }
+                .sortedWith(compareByDescending<BrowserTab> { it.pinned }.thenBy { tabs.indexOf(it) })
+            Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { newTab(); showTabs = false }, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Blue)) {
+                        Icon(Icons.Default.Add, "New tab", tint = Color.White)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(if (darkMode) Color(0xFF292B32) else Color(0xFFE9ECF5)).padding(4.dp)) {
+                        IconButton(onClick = { tabGridView = false }, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(if (!tabGridView) surfaceColor else Color.Transparent)) {
+                            Icon(Icons.Default.ViewAgenda, "List view", tint = inkColor)
+                        }
+                        IconButton(onClick = { tabGridView = true }, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(15.dp)).background(if (tabGridView) surfaceColor else Color.Transparent)) {
+                            Icon(Icons.Default.GridView, "Grid view", tint = inkColor)
                         }
                     }
-                    if(pair.size==1) Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(14.dp))
+                    IconButton(onClick = { showTabs = false }) { Icon(Icons.Default.MoreVert, "More", tint = inkColor) }
                 }
-            }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp)){groups.forEach{g->AssistChip(onClick={tabs.firstOrNull{it.id==activeId}?.group=g;persistTabs()},label={Text(g)})};AssistChip(onClick={groups.add("Group ${groups.size+1}");prefs.edit().putStringSet("groups",groups.toSet()).apply()},label={Text("+ Group")})}
-            if(closedTabs.isNotEmpty()) TextButton(onClick={val c=closedTabs.removeAt(0);newTab(runCatching{TabKind.valueOf(c.kind)}.getOrDefault(TabKind.NORMAL),c.url,c.group)}){Text("Restore recently closed")}
-            TextButton(onClick={tabs.filter{it.kind!=TabKind.PRIVATE && !it.pinned}.toList().forEach{it.web?.destroy();tabs.remove(it)};if(tabs.isEmpty())newTab();persistTabs()}){Text("Close unpinned tabs")}
-            Spacer(Modifier.height(24.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp).clip(RoundedCornerShape(26.dp))
+                    .background(if (darkMode) Color(0xFF292B32) else Color(0xFFE5E8F2)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Search, null, tint = Muted); Spacer(Modifier.width(10.dp))
+                    BasicTextField(tabSearch, { tabSearch = it }, Modifier.weight(1f), singleLine = true,
+                        textStyle = TextStyle(color = inkColor, fontSize = 15.sp),
+                        decorationBox = { inner -> Box { if (tabSearch.isEmpty()) Text("Search your tabs", color = Muted, fontSize = 15.sp); inner() } })
+                    if (tabSearch.isNotEmpty()) IconButton(onClick = { tabSearch = "" }) { Icon(Icons.Default.Close, "Clear", tint = Muted) }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tabs", color = inkColor, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp)); Text("(${filteredTabs.size})", color = Muted, fontSize = 14.sp)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = {
+                        tabs.filter { it.kind != TabKind.PRIVATE && !it.pinned }.toList().forEach { it.web?.destroy(); tabs.remove(it) }
+                        if (tabs.isEmpty()) newTab(); persistTabs()
+                    }) { Text("Close unpinned") }
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (tabGridView) {
+                        filteredTabs.chunked(2).forEach { pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                pair.forEach { item ->
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(surfaceColor)
+                                        .border(1.dp, if (darkMode) Color(0xFF34353B) else Color(0xFFE2E5ED), RoundedCornerShape(22.dp))
+                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(spring(stiffness = 420f, dampingRatio = 0.86f))) {
+                                        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                                            .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
+                                            val preview = item.preview
+                                            if (preview != null) Image(preview.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("orbit", color = Blue, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+                                            if (item.pinned) Text("PINNED", color = Blue, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(surfaceColor, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
+                                        }
+                                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            IconButton(onClick = {
+                                                if (item.kind != TabKind.PRIVATE) { val c = ClosedTab(item.url, item.title, item.group, item.kind.name); closedTabs.add(0, c); lastClosed = c; showUndo = true }
+                                                item.web?.destroy(); tabs.remove(item); if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id; persistTabs()
+                                            }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close", tint = Muted, modifier = Modifier.size(18.dp)) }
+                                        }
+                                        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(runCatching { java.net.URI(item.url).host ?: item.url }.getOrDefault(item.url), color = Muted, fontSize = 10.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }, modifier = Modifier.size(26.dp)) {
+                                                Icon(Icons.Default.PushPin, "Pin", tint = if (item.pinned) Blue else Muted, modifier = Modifier.size(14.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    } else filteredTabs.forEach { item ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surfaceColor).clickable { activeId = item.id; showTabs = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(76.dp, 58.dp).clip(RoundedCornerShape(10.dp)).background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8)), contentAlignment = Alignment.Center) {
+                                item.preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text("O", color = Blue)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) { Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }) { Icon(Icons.Default.PushPin, null, tint = if (item.pinned) Blue else Muted) }
+                            IconButton(onClick = { item.web?.destroy(); tabs.remove(item); if (tabs.isEmpty()) newTab() }) { Icon(Icons.Default.Close, null, tint = Muted) }
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                }
             }
         }
         if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
