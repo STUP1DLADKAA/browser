@@ -288,7 +288,18 @@ private fun BrowserApp(initialUrl: String? = null) {
             lastClosed = closed
             showUndo = true
         }
-        item.web?.destroy()
+        // The active WebView is released by AndroidView.onRelease after it leaves
+        // the composition. Destroy detached instances immediately.
+        item.web?.let { web ->
+            if (web.parent == null) runCatching {
+                web.stopLoading()
+                web.removeAllViews()
+                web.destroy()
+            }
+        }
+        item.web = null
+        item.preview?.recycle()
+        item.preview = null
         tabs.remove(item)
         if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
         persistTabs()
@@ -381,7 +392,16 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 displayedTab.url = url ?: displayedTab.url; address = displayedTab.url; progress = 5
                                             }
                                             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                                // Android requires the crashed renderer's WebView to be removed
+                                                // and destroyed; retaining it can poison later tab recreations.
                                                 displayedTab.web = null
+                                                view?.let { crashed ->
+                                                    runCatching {
+                                                        crashed.stopLoading()
+                                                        crashed.removeAllViews()
+                                                        crashed.destroy()
+                                                    }
+                                                }
                                                 if (activeId == displayedTab.id) webViewGeneration++
                                                 return true
                                             }
@@ -435,6 +455,19 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         }
                                         displayedTab.web = this
                                         loadUrl(displayedTab.url)
+                                    }
+                                },
+                                onRelease = { released ->
+                                    // Keep only the currently composed tab's WebView alive.
+                                    // This prevents background tabs from accumulating renderer
+                                    // processes, DOM heaps and GPU resources.
+                                    if (displayedTab.web === released) displayedTab.web = null
+                                    runCatching {
+                                        released.stopLoading()
+                                        released.webChromeClient = null
+                                        released.webViewClient = WebViewClient()
+                                        released.removeAllViews()
+                                        released.destroy()
                                     }
                                 }
                             )
@@ -582,7 +615,15 @@ private fun BrowserApp(initialUrl: String? = null) {
                     Spacer(Modifier.width(8.dp)); Text("(${filteredTabs.size})", color = Muted, fontSize = 14.sp)
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = {
-                        tabs.filter { it.kind != TabKind.PRIVATE && !it.pinned }.toList().forEach { it.web?.destroy(); tabs.remove(it) }
+                        tabs.filter { it.kind != TabKind.PRIVATE && !it.pinned }.toList().forEach { item ->
+                            item.web?.let { web ->
+                                if (web.parent == null) runCatching { web.stopLoading(); web.removeAllViews(); web.destroy() }
+                            }
+                            item.web = null
+                            item.preview?.recycle()
+                            item.preview = null
+                            tabs.remove(item)
+                        }
                         if (tabs.isEmpty()) newTab(); persistTabs()
                     }) { Text("Close unpinned") }
                 }
@@ -656,13 +697,17 @@ private fun BrowserApp(initialUrl: String? = null) {
             onDismissRequest = { editing = false; keyboard?.hide() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
-            Surface(Modifier.fillMaxSize().animateContentSize(browserSoftSpring()), color = MaterialTheme.colorScheme.surface) {
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 14 }
+            ) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { editing = false; keyboard?.hide() }) { Icon(Icons.Default.ArrowBack, "Close search") }
                         Text("Search", style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.weight(1f))
-                        Text("Brave", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(searchEngine.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(
@@ -677,10 +722,10 @@ private fun BrowserApp(initialUrl: String? = null) {
                             modifier = Modifier.weight(1f).focusRequester(addressFocusRequester),
                             singleLine = true,
                             textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { navigate(address) }),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { navigate(address) }),
                             decorationBox = { inner -> Box {
-                                if (address.isEmpty()) Text("Search Brave or enter a website", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (address.isEmpty()) Text("Search or enter address", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 inner()
                             } }
                         )
@@ -702,7 +747,22 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Icon(Icons.Default.ArrowOutward, null)
                         }
                     }
+                    val recentMatches = history.filter { address.isBlank() || it.contains(address, true) }.take(5)
+                    if (recentMatches.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Recent pages", style = MaterialTheme.typography.titleSmall)
+                        recentMatches.forEach { recent ->
+                            val host = displayAddress(recent).ifBlank { recent }
+                            TextButton(onClick = { editing = false; keyboard?.hide(); navigate(recent) }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.History, null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(host, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Default.NorthWest, null)
+                            }
+                        }
+                    }
                 }
+            }
             }
         }
 
