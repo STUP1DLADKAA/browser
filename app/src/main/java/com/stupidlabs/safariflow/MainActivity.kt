@@ -3,6 +3,7 @@ package com.stupidlabs.safariflow
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Build
 import android.view.ViewGroup
@@ -251,6 +252,17 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
                                                 canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
                                                 progress = 100; persistTabs()
+                                                view?.post {
+                                                    runCatching {
+                                                        if (view.width > 0 && view.height > 0) {
+                                                            val thumb = Bitmap.createBitmap(360, 240, Bitmap.Config.RGB_565)
+                                                            val canvas = Canvas(thumb)
+                                                            canvas.scale(360f / view.width, 240f / view.height)
+                                                            view.draw(canvas)
+                                                            tab.preview = thumb
+                                                        }
+                                                    }
+                                                }
                                             }
                                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                                 val host = request?.url?.host ?: return null
