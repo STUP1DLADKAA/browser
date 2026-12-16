@@ -140,6 +140,18 @@ private fun BrowserApp(initialUrl: String? = null) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val navControlSize = if (screenWidthDp < 360) 36.dp else 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
+    val addressFocusRequester = remember { FocusRequester() }
+    val addressInteractionSource = remember { MutableInteractionSource() }
+    val addressPressed by addressInteractionSource.collectIsPressedAsState()
+    val addressPressScale by animateFloatAsState(if (addressPressed) 0.98f else 1f, browserSpring(), label = "omnibox-press")
+    val prefs = remember { context.getSharedPreferences("browser", 0) }
+    val tabs = remember { mutableStateListOf<BrowserTab>() }
+    val bookmarks = remember {
+        mutableStateListOf<String>().apply { addAll(prefs.getStringSet("bookmarks", emptySet()) ?: emptySet()) }
+    }
+    var nextId by remember { mutableIntStateOf(1) }
+    var activeId by remember { mutableIntStateOf(0) }
+    var address by remember { mutableStateOf("") }
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) address = spoken
@@ -153,18 +165,6 @@ private fun BrowserApp(initialUrl: String? = null) {
             android.widget.Toast.makeText(context, "Voice input is unavailable", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
-    val addressFocusRequester = remember { FocusRequester() }
-    val addressInteractionSource = remember { MutableInteractionSource() }
-    val addressPressed by addressInteractionSource.collectIsPressedAsState()
-    val addressPressScale by animateFloatAsState(if (addressPressed) 0.98f else 1f, browserSpring(), label = "omnibox-press")
-    val prefs = remember { context.getSharedPreferences("browser", 0) }
-    val tabs = remember { mutableStateListOf<BrowserTab>() }
-    val bookmarks = remember {
-        mutableStateListOf<String>().apply { addAll(prefs.getStringSet("bookmarks", emptySet()) ?: emptySet()) }
-    }
-    var nextId by remember { mutableIntStateOf(1) }
-    var activeId by remember { mutableIntStateOf(0) }
-    var address by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
     var tabSearch by remember { mutableStateOf("") }
