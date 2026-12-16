@@ -244,7 +244,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val tab = active()
                 AnimatedContent(
-                    targetState = tab == null || tab.url == "about:blank",
+                    targetState = tab?.id ?: -1,
                     transitionSpec = {
                         (fadeIn(animationSpec = browserSoftSpring()) +
                             slideInVertically(animationSpec = browserSoftSpring()) { it / 24 }) togetherWith
@@ -252,11 +252,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 slideOutVertically(animationSpec = browserSoftSpring()) { -it / 32 })
                     },
                     label = "browser-page-transition"
-                ) { showStartPage ->
-                    if (showStartPage || tab == null) {
+                ) { targetTabId ->
+                    val displayedTab = tabs.firstOrNull { it.id == targetTabId }
+                    if (displayedTab == null || displayedTab.url == "about:blank") {
                         StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
                     } else {
-                        key(tab.id) {
+                        key(displayedTab.id) {
                             AndroidView(
                                 modifier = Modifier.fillMaxSize(),
                                 factory = { ctx ->
@@ -285,11 +286,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                                 chromeCompact = false
-                                                tab.url = url ?: tab.url; address = tab.url; progress = 5
+                                                displayedTab.url = url ?: displayedTab.url; address = displayedTab.url; progress = 5
                                             }
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 val pageView = view ?: return
-                                                tab.url = url ?: tab.url; tab.title = pageView.title ?: tab.url; address = tab.url
+                                                displayedTab.url = url ?: displayedTab.url; displayedTab.title = pageView.title ?: displayedTab.url; address = displayedTab.url
                                                 canBack = pageView.canGoBack(); canForward = pageView.canGoForward()
                                                 progress = 100; persistTabs()
                                                 pageView.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
@@ -300,7 +301,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                             val canvas = Canvas(thumb)
                                                             canvas.scale(360f / pageView.width, 240f / pageView.height)
                                                             pageView.draw(canvas)
-                                                            tab.preview = thumb
+                                                            displayedTab.preview = thumb
                                                         }
                                                     }
                                                 }
@@ -313,9 +314,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         }
                                         webChromeClient = object : WebChromeClient() {
                                             override fun onProgressChanged(view: WebView?, value: Int) {
-                                                tab.progress = value; progress = value
+                                                displayedTab.progress = value; progress = value
                                             }
-                                            override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
+                                            override fun onReceivedTitle(view: WebView?, title: String?) { displayedTab.title = title ?: "Website" }
                                         }
                                         setDownloadListener { url, ua, disposition, mime, _ ->
                                             val filename = URLUtil.guessFileName(url, disposition, mime)
@@ -340,8 +341,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             if (scrollY > oldScrollY + 4) chromeCompact = true
                                             else if (scrollY < oldScrollY - 4) chromeCompact = false
                                         }
-                                        tab.web = this
-                                        loadUrl(tab.url)
+                                        displayedTab.web = this
+                                        loadUrl(displayedTab.url)
                                     }
                                 }
                             )
