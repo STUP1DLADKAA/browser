@@ -212,6 +212,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var homeSearchSize by remember { mutableIntStateOf(prefs.getInt("home_search_size", 88)) }
     var pinShape by remember { mutableStateOf(prefs.getString("pin_shape", "squircle") ?: "squircle") }
     var toolbarPosition by remember { mutableStateOf(prefs.getString("toolbar_position", "top") ?: "top") }
+    var accentPreset by remember { mutableStateOf(prefs.getString("accent_preset", "blue") ?: "blue") }
     var editingShortcutOriginal by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark_mode", false)) "dark" else "system") ?: "system") }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -306,7 +307,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         }
     }
     val isHome = active()?.url == "about:blank" || active() == null
-    MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled")) {
+    MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset)) {
         Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 val tab = active()
@@ -695,7 +696,8 @@ private fun BrowserApp(initialUrl: String? = null) {
             onDismissRequest = { showSettings = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Settings", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.weight(1f))
@@ -703,23 +705,29 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("General", "Privacy", "Appearance").forEachIndexed { index, label ->
-                        FilterChip(selected = settingsTab == index, onClick = { settingsTab = index }, label = { Text(label) },
-                            leadingIcon = if (settingsTab == index) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null)
+                        FilterChip(selected = settingsTab == index, onClick = { settingsTab = index }, label = { Text(label) })
                     }
                 }
                 when (settingsTab) {
                     0 -> Column(Modifier.fillMaxWidth()) {
                         Text("Search engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Surface(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(12.dp))
-                                Column {
-                                    Text("Brave Search", style = MaterialTheme.typography.titleSmall)
-                                    Text("Default for address bar and new tab searches", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("brave" to "Brave", "duckduckgo" to "DuckDuckGo", "startpage" to "Startpage", "custom" to "Custom").forEach { (value, label) ->
+                                FilterChip(selected = searchEngine == value, onClick = {
+                                    searchEngine = value
+                                    prefs.edit().putString("search_engine", value).apply()
+                                }, label = { Text(label) })
                             }
                         }
+                        if (searchEngine == "custom") {
+                            OutlinedTextField(value = customSearchUrl, onValueChange = {
+                                customSearchUrl = it
+                                prefs.edit().putString("custom_search_url", it).apply()
+                            }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search URL · use {query}") })
+                        }
+                        Text("Brave Search can display its own AI answers when available.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SettingRow("Block popups", popupBlock) { popupBlock = it; prefs.edit().putBoolean("popup_block", it).apply() }
                         SettingRow("Gestures", gestureEnabled) { gestureEnabled = it; prefs.edit().putBoolean("gestures", it).apply() }
                         SettingRow("Lock single tab", lockedSingle) { lockedSingle = it; prefs.edit().putBoolean("locked_single", it).apply() }
@@ -730,52 +738,111 @@ private fun BrowserApp(initialUrl: String? = null) {
                             newTab()
                             navigate("https://github.com/STUP1DLADKAA/browser/releases")
                         }) { Icon(Icons.Default.SystemUpdate, null); Spacer(Modifier.width(8.dp)); Text("Check for updates") }
-                        if (updateDownloadId >= 0L) {
-                            TextButton(onClick = { updateStatus = OrbitUpdates.installDownloaded(context, updateDownloadId) }) {
-                                Icon(Icons.Default.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install downloaded update")
-                            }
-                        }
+                        if (updateDownloadId >= 0L) TextButton(onClick = {
+                            updateStatus = OrbitUpdates.installDownloaded(context, updateDownloadId)
+                        }) { Icon(Icons.Default.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install downloaded update") }
                     }
                     1 -> Column(Modifier.fillMaxWidth()) {
-                        SettingRow("Ad and tracker blocker", adBlock) { enabled ->
+                        SettingRow("Brave ad and tracker blocker", adBlock) { enabled ->
                             adBlock = enabled
                             prefs.edit().putBoolean("ad_block", enabled).apply()
                             active()?.web?.reload()
                         }
+                        SettingRow("YouTube cosmetic filtering", youtubeCosmetics) { enabled ->
+                            youtubeCosmetics = enabled
+                            prefs.edit().putBoolean("youtube_cosmetics", enabled).apply()
+                            active()?.web?.reload()
+                        }
+                        SettingRow("JavaScript", javascriptEnabled) { enabled ->
+                            javascriptEnabled = enabled
+                            prefs.edit().putBoolean("javascript_enabled", enabled).apply()
+                            active()?.web?.settings?.javaScriptEnabled = enabled
+                            active()?.web?.reload()
+                        }
+                        SettingRow("Accept cookies", cookiesEnabled) { enabled ->
+                            cookiesEnabled = enabled
+                            prefs.edit().putBoolean("cookies_enabled", enabled).apply()
+                            CookieManager.getInstance().setAcceptCookie(enabled)
+                            tabs.forEach { it.web?.let { web -> CookieManager.getInstance().setAcceptThirdPartyCookies(web, enabled) } }
+                            active()?.web?.reload()
+                        }
+                        Text(if (adBlocker.nativeReady) "Brave native engine active" else "Native engine initializing; hosts fallback available",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
                         Text(protectionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-                        Text("Brave Search and its AI result resources are allowlisted. Network filtering uses EasyList, EasyPrivacy and hosts rules.",
+                        Text("Network rules, cosmetic selectors and scriptlets are provided by Brave adblock-rust. YouTube ad delivery can still change independently of browser filters.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                         TextButton(onClick = {
                             protectionStatus = "Updating filter lists…"
                             adBlocker.refresh { ok -> (context as? Activity)?.runOnUiThread {
-                                protectionStatus = if (ok) "Protection lists updated" else "Update failed; existing lists retained"
+                                protectionStatus = if (ok) "Filter lists updated" else "Update failed; cached rules retained"
                             } }
-                        }) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Update protection lists") }
+                        }) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Update filter lists") }
                         OutlinedButton(onClick = { showClearDataConfirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                             Icon(Icons.Default.DeleteSweep, null); Spacer(Modifier.width(8.dp)); Text("Clear browsing data")
                         }
                     }
                     else -> Column(Modifier.fillMaxWidth()) {
-                        Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("system" to "System", "light" to "Light", "dark" to "Dark", "dynamic" to "Dynamic").forEach { (value, label) ->
-                                FilterChip(selected = themeMode == value, onClick = { themeMode = value; prefs.edit().putString("theme_mode", value).apply() }, label = { Text(label) })
+                        Text("Theme & surfaces", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("system" to "System", "light" to "Light", "dark" to "Dark", "amoled" to "AMOLED", "dynamic" to "Dynamic").forEach { (value, label) ->
+                                FilterChip(selected = themeMode == value, onClick = {
+                                    themeMode = value; prefs.edit().putString("theme_mode", value).apply()
+                                }, label = { Text(label) })
                             }
                         }
-                        Text("Dynamic color uses Android wallpaper colors on Android 12 and newer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(10.dp))
-                        Text("Toolbar rows: $toolbarRows", style = MaterialTheme.typography.labelLarge)
-                        Slider(toolbarRows.toFloat(), { toolbarRows = it.toInt().coerceIn(1, 2); prefs.edit().putInt("toolbar_rows", toolbarRows).apply() }, valueRange = 1f..2f, steps = 0)
+                        Text("Accent preset", style = MaterialTheme.typography.labelLarge)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("blue" to "Blue", "violet" to "Violet", "green" to "Green", "orange" to "Orange").forEach { (value, label) ->
+                                FilterChip(selected = accentPreset == value, onClick = {
+                                    accentPreset = value; prefs.edit().putString("accent_preset", value).apply()
+                                }, label = { Text(label) })
+                            }
+                        }
+                        Text("Address bar position", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                            listOf("top" to "Top", "bottom" to "Bottom").forEach { (value, label) ->
+                                FilterChip(selected = toolbarPosition == value, onClick = {
+                                    toolbarPosition = value; prefs.edit().putString("toolbar_position", value).apply()
+                                    chromeHidden = false
+                                }, label = { Text(label) })
+                            }
+                        }
+                        Text("Home search icon size", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                            listOf(72 to "Compact", 88 to "Large", 108 to "XL").forEach { (value, label) ->
+                                FilterChip(selected = homeSearchSize == value, onClick = {
+                                    homeSearchSize = value; prefs.edit().putInt("home_search_size", value).apply()
+                                }, label = { Text(label) })
+                            }
+                        }
+                        Text("Pinned site columns", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                            listOf(3, 4, 5).forEach { value ->
+                                FilterChip(selected = shortcutColumns == value, onClick = {
+                                    shortcutColumns = value; prefs.edit().putInt("shortcut_columns", value).apply()
+                                }, label = { Text(value.toString()) })
+                            }
+                        }
+                        Text("Pinned tile shape", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                            listOf("squircle" to "Squircle", "circle" to "Circle", "pill" to "Pill").forEach { (value, label) ->
+                                FilterChip(selected = pinShape == value, onClick = {
+                                    pinShape = value; prefs.edit().putString("pin_shape", value).apply()
+                                }, label = { Text(label) })
+                            }
+                        }
+                        Text("Page font scale: ${textScale.toInt()}%", style = MaterialTheme.typography.labelLarge)
+                        Slider(textScale, { textScale = it; prefs.edit().putFloat("text_scale", it).apply(); active()?.web?.settings?.textZoom = it.toInt() }, valueRange = 75f..175f)
                         Text("Gesture sensitivity: ${gestureSensitivity.toInt()}", style = MaterialTheme.typography.labelLarge)
                         Slider(gestureSensitivity, { gestureSensitivity = it; prefs.edit().putFloat("gesture_sensitivity", it).apply() }, valueRange = 35f..120f)
-                        Text("Page text size: ${textScale.toInt()}%", style = MaterialTheme.typography.labelLarge)
-                        Slider(textScale, { textScale = it; prefs.edit().putFloat("text_scale", it).apply(); active()?.web?.settings?.textZoom = it.toInt() }, valueRange = 75f..175f)
-                        TextButton(onClick = { fullscreen = !fullscreen; showSettings = false }) { Text("Toggle fullscreen") }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
             }
         }
         if (showClearDataConfirm) AlertDialog(
