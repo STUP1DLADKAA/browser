@@ -466,8 +466,55 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Text(tabs.size.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
+                    Box {
+                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                                if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
+                                    DropdownMenuItem(text = { Text("Back") }, leadingIcon = { Icon(Icons.Default.ArrowBack, null) },
+                                        enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() })
+                                    DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
+                                        enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() })
+                                    DropdownMenuItem(text = { Text(if (progress in 1..99) "Stop loading" else "Reload") },
+                                        leadingIcon = { Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, null) },
+                                        onClick = { showMenu = false; if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() })
+                                    DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                                        enabled = address.isNotBlank(), onClick = {
+                                            showMenu = false
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
+                                            }
+                                            context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
+                                        })
+                                    HorizontalDivider()
+                                    DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) },
+                                        onClick = { showMenu = false; newTab() })
+                                    DropdownMenuItem(text = { Text("New private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
+                                        onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
+                                    DropdownMenuItem(text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
+                                        enabled = address.startsWith("http"), onClick = {
+                                            if (address !in shortcuts) { shortcuts.add(address); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }
+                                            showMenu = false
+                                        })
+                                    DropdownMenuItem(text = { Text(if (desktop) "Use mobile site" else "Desktop site") },
+                                        leadingIcon = { Icon(Icons.Default.Computer, null) }, onClick = {
+                                            desktop = !desktop
+                                            active()?.web?.settings?.userAgentString = if (desktop)
+                                                WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64")
+                                            else WebSettings.getDefaultUserAgent(context)
+                                            active()?.web?.reload()
+                                            showMenu = false
+                                        })
+                                    DropdownMenuItem(text = { Text("Brave Shields · ${active()?.blockedRequests ?: 0} blocked") },
+                                        leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = {
+                                            adBlock = !adBlock
+                                            prefs.edit().putBoolean("ad_block", adBlock).apply()
+                                            active()?.web?.reload()
+                                            showMenu = false
+                                        })
+                                    DropdownMenuItem(text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
+                                        onClick = { showMenu = false; showSettings = true })
+                                }
                     }
                 }
             }
@@ -477,51 +524,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                     .pointerInput(Unit) { detectTapGestures { chromeHidden = false } }
                     .pointerInput(Unit) { detectHorizontalDragGestures(onHorizontalDrag = { _, _ -> chromeHidden = false }) })
             }
-        }
-        if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text("Back") }, leadingIcon = { Icon(Icons.Default.ArrowBack, null) },
-                enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() })
-            DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
-                enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() })
-            DropdownMenuItem(text = { Text(if (progress in 1..99) "Stop loading" else "Reload") },
-                leadingIcon = { Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, null) },
-                onClick = { showMenu = false; if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() })
-            DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) },
-                enabled = address.isNotBlank(), onClick = {
-                    showMenu = false
-                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
-                    }
-                    context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
-                })
-            HorizontalDivider()
-            DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) },
-                onClick = { showMenu = false; newTab() })
-            DropdownMenuItem(text = { Text("New private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
-                onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
-            DropdownMenuItem(text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
-                enabled = address.startsWith("http"), onClick = {
-                    if (address !in shortcuts) { shortcuts.add(address); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }
-                    showMenu = false
-                })
-            DropdownMenuItem(text = { Text(if (desktop) "Use mobile site" else "Desktop site") },
-                leadingIcon = { Icon(Icons.Default.Computer, null) }, onClick = {
-                    desktop = !desktop
-                    active()?.web?.settings?.userAgentString = if (desktop)
-                        WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64")
-                    else WebSettings.getDefaultUserAgent(context)
-                    active()?.web?.reload()
-                    showMenu = false
-                })
-            DropdownMenuItem(text = { Text("Brave Shields · ${active()?.blockedRequests ?: 0} blocked") },
-                leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = {
-                    adBlock = !adBlock
-                    prefs.edit().putBoolean("ad_block", adBlock).apply()
-                    active()?.web?.reload()
-                    showMenu = false
-                })
-            DropdownMenuItem(text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
-                onClick = { showMenu = false; showSettings = true })
         }
         if (showTabs) Dialog(onDismissRequest = { showTabs = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             val filteredTabs = tabs.filter { tabSearch.isBlank() || it.title.contains(tabSearch, true) || it.url.contains(tabSearch, true) }
