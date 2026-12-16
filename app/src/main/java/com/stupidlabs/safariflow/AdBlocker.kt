@@ -1,20 +1,27 @@
 package com.stupidlabs.safariflow
 
 import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import org.mlm.adblock.AdblockEngine
+import org.mlm.adblock.RequestTypeMapper
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Network-level domain filtering using EasyList, EasyPrivacy and a hosts-format tracker list.
- * WebView does not expose a full browser extension/filtering engine, so cosmetic rules and
- * scriptlets are handled separately and only partially.
+ * Brave adblock-rust integration for WebView. The native engine handles ABP/uBlock
+ * network rules, cosmetic selectors and scriptlets; a hosts fallback keeps basic
+ * protection available if the native library cannot load on a device.
  */
-class AdBlocker(private val context: Context) {
+class AdBlocker(private val context: Context) : AutoCloseable {
     @Volatile private var blockedHosts: Set<String> = emptySet()
     @Volatile private var exceptionHosts: Set<String> = emptySet()
+    @Volatile private var engine: AdblockEngine? = null
     @Volatile var isReady: Boolean = false
+        private set
+    @Volatile var nativeReady: Boolean = false
         private set
     @Volatile var lastUpdated: Long = 0L
         private set
@@ -24,6 +31,7 @@ class AdBlocker(private val context: Context) {
     private val lists = listOf(
         "https://easylist.to/easylist/easylist.txt",
         "https://easylist.to/easylist/easyprivacy.txt",
+        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
         "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
     )
 
@@ -31,7 +39,7 @@ class AdBlocker(private val context: Context) {
         executor.execute {
             val blocked = HashSet<String>(32_000)
             val exceptions = HashSet<String>(512)
-            lists.forEachIndexed { index, _ ->
+            lists.indices.forEach { index ->
                 val file = File(context.filesDir, "filters_$index.txt")
                 if (file.exists()) parse(file, blocked, exceptions)
             }
@@ -39,45 +47,104 @@ class AdBlocker(private val context: Context) {
             exceptionHosts = exceptions
             lastUpdated = prefs.getLong("last_updated", 0L)
             isReady = true
-            if (System.currentTimeMillis() - lastUpdated > 24L * 60L * 60L * 1000L) refresh()
+            installNativeEngine()
+            if (System.currentTimeMillis() - lastUpdated > 24L * 60L * 60L * 1000L) refreshInternal()
         }
     }
 
     fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
         executor.execute {
-            var success = true
-            val blocked = HashSet<String>(32_000)
-            val exceptions = HashSet<String>(512)
-            lists.forEachIndexed { index, url ->
-                val file = File(context.filesDir, "filters_$index.txt")
-                val downloaded = runCatching {
-                    val connection = URL(url).openConnection() as HttpURLConnection
-                    connection.connectTimeout = 12_000
-                    connection.readTimeout = 25_000
-                    connection.setRequestProperty("User-Agent", "OrbitBrowser/0.6")
-                    try {
-                        val temp = File(context.filesDir, "filters_$index.tmp")
-                        connection.inputStream.bufferedReader().use { reader ->
-                            temp.bufferedWriter().use { writer -> reader.copyTo(writer) }
-                        }
-                        if (!temp.renameTo(file)) {
-                            temp.copyTo(file, overwrite = true)
-                            temp.delete()
-                        }
-                    } finally { connection.disconnect() }
-                }.isSuccess
-                if (!downloaded && !file.exists()) success = false
-                if (file.exists()) parse(file, blocked, exceptions)
-            }
-            if (blocked.isNotEmpty()) {
-                blockedHosts = blocked
-                exceptionHosts = exceptions
-                lastUpdated = System.currentTimeMillis()
-                prefs.edit().putLong("last_updated", lastUpdated).apply()
-                isReady = true
-            } else success = false
+            val success = refreshInternal()
             onComplete?.invoke(success)
         }
+    }
+
+    private fun refreshInternal(): Boolean {
+        var success = true
+        val blocked = HashSet<String>(32_000)
+        val exceptions = HashSet<String>(512)
+        lists.forEachIndexed { index, url ->
+            val file = File(context.filesDir, "filters_$index.txt")
+            val downloaded = runCatching {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 12_000
+                connection.readTimeout = 35_000
+                connection.setRequestProperty("User-Agent", "OrbitBrowser/1.0")
+                try {
+                    val temp = File(context.filesDir, "filters_$index.tmp")
+                    connection.inputStream.bufferedReader().use { reader ->
+                        temp.bufferedWriter().use { writer -> reader.copyTo(writer) }
+                    }
+                    if (!temp.renameTo(file)) {
+                        temp.copyTo(file, overwrite = true)
+                        temp.delete()
+                    }
+                } finally {
+                    connection.disconnect()
+                }
+            }.isSuccess
+            if (!downloaded && !file.exists()) success = false
+            if (file.exists()) parse(file, blocked, exceptions)
+        }
+        if (blocked.isNotEmpty()) {
+            blockedHosts = blocked
+            exceptionHosts = exceptions
+            lastUpdated = System.currentTimeMillis()
+            prefs.edit().putLong("last_updated", lastUpdated).apply()
+            isReady = true
+            installNativeEngine()
+        } else {
+            success = false
+        }
+        return success
+    }
+
+    private fun installNativeEngine() {
+        val rules = lists.indices.mapNotNull { index ->
+            File(context.filesDir, "filters_$index.txt").takeIf { it.isFile }?.readText()
+        }.filter { it.isNotBlank() }.joinToString("\n")
+        if (rules.isBlank()) return
+        val candidate = runCatching { AdblockEngine.create() }.getOrNull() ?: return
+        val loaded = runCatching { candidate.loadFilterList(rules) }.getOrDefault(false)
+        if (!loaded) {
+            candidate.close()
+            return
+        }
+        runCatching {
+            val resources = context.assets.open("adblock/resources.json").bufferedReader().use { it.readText() }
+            candidate.loadResources(resources)
+        }
+        val previous = engine
+        engine = candidate
+        nativeReady = true
+        previous?.close()
+        val cache = File(context.cacheDir, "adblock-engine.bin")
+        runCatching { candidate.serializeTo(cache) }
+    }
+
+    fun shouldBlockRequest(url: String, sourceUrl: String, accept: String?): Boolean {
+        val parsed = Uri.parse(url)
+        val native = engine
+        if (native != null) {
+            val type = RequestTypeMapper.from(parsed, accept)
+            val decision = native.checkNetworkRequest(url, sourceUrl, type)
+            if (decision.matched) return true
+            if (decision.exception) return false
+        }
+        return shouldBlock(parsed.host.orEmpty())
+    }
+
+    /** CSS and scriptlets returned by Brave's cosmetic engine for this document. */
+    fun cosmeticInjection(pageUrl: String): String? {
+        val resources = engine?.cosmeticResources(pageUrl) ?: return null
+        val css = resources.css()
+        val js = resources.js
+        if (css.isBlank() && js.isBlank()) return null
+        return "(function(){try{" +
+            "var css=${JSONObject.quote(css)};" +
+            "if(css){var s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);}" +
+            js +
+            "}catch(e){}})();"
     }
 
     fun shouldBlock(host: String): Boolean {
@@ -111,5 +178,12 @@ class AdBlocker(private val context: Context) {
                 }
             }
         }
+    }
+
+    override fun close() {
+        executor.shutdownNow()
+        engine?.close()
+        engine = null
+        nativeReady = false
     }
 }
