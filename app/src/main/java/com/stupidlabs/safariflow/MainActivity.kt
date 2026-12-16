@@ -109,6 +109,7 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
     var web: WebView? = null
     var webState: Bundle? = null
     var preview by mutableStateOf<Bitmap?>(null)
+    var favicon by mutableStateOf<Bitmap?>(null)
 }
 
 class MainActivity : ComponentActivity() {
@@ -406,6 +407,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 displayedTab.progress = value; progress = value
                                             }
                                             override fun onReceivedTitle(view: WebView?, title: String?) { displayedTab.title = title ?: "Website" }
+                                            override fun onReceivedIcon(view: WebView?, icon: Bitmap?) { if (icon != null) displayedTab.favicon = icon }
                                         }
                                         setDownloadListener { url, ua, disposition, mime, _ ->
                                             val filename = URLUtil.guessFileName(url, disposition, mime)
@@ -610,7 +612,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                     val cardPressed by cardInteraction.collectIsPressedAsState()
                                     val cardScale by animateFloatAsState(if (cardPressed) 0.97f else 1f, browserSpring(), label = "tab-card-press")
                                     Column(
-                                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).browserMaterialSurface(22.dp)
+                                        Modifier.weight(1f).clip(RoundedCornerShape(28.dp)).browserMaterialSurface(28.dp)
                                             .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                                             .clickable(interactionSource = cardInteraction, indication = null) { activeId = item.id; showTabs = false }
                                             .pointerInput(item.id) {
@@ -626,7 +628,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             }
                                             .animateContentSize(browserSpring())
                                     ) {
-                                        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                                        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                                             .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
                                             val preview = item.preview
                                             if (preview != null) Image(preview.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -635,7 +637,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(surfaceColor, RoundedCornerShape(8.dp)).padding(horizontal = 7.dp, vertical = 4.dp))
                                         }
                                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                            item.favicon?.let { Image(it.asImageBitmap(), null, Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit) } ?: Icon(Icons.Default.Public, null, tint = Muted, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(displayAddress(item.url), color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
                                             IconButton(onClick = { closeTab(item) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close", tint = Muted, modifier = Modifier.size(18.dp)) }
                                         }
                                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -651,12 +658,19 @@ private fun BrowserApp(initialUrl: String? = null) {
                             }
                         }
                     } else filteredTabs.forEach { item ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(surfaceColor).clickable { activeId = item.id; showTabs = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(76.dp, 58.dp).clip(RoundedCornerShape(10.dp)).background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8)), contentAlignment = Alignment.Center) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(surfaceColor).clickable { activeId = item.id; showTabs = false }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(88.dp, 66.dp).clip(RoundedCornerShape(16.dp)).background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8)), contentAlignment = Alignment.Center) {
                                 item.preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text("O", color = Blue)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) { Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    item.favicon?.let { Image(it.asImageBitmap(), null, Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)), contentScale = ContentScale.Fit) } ?: Icon(Icons.Default.Public, null, tint = Muted, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(displayAddress(item.url), color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }) { Icon(Icons.Default.PushPin, null, tint = if (item.pinned) Blue else Muted) }
                             IconButton(onClick = { closeTab(item) }) { Icon(Icons.Default.Close, null, tint = Muted) }
                         }
@@ -744,16 +758,17 @@ private fun BrowserApp(initialUrl: String? = null) {
             onDismissRequest = { showSettings = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState())
+            Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
+                Text("ORBIT · BROWSER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Settings", style = MaterialTheme.typography.headlineSmall)
+                    Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { showSettings = false }) { Icon(Icons.Default.Close, "Close settings") }
                 }
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("General", "Privacy", "Appearance").forEachIndexed { index, label ->
-                        FilterChip(selected = settingsTab == index, onClick = { settingsTab = index }, label = { Text(label) })
+                        FilterChip(selected = settingsTab == index, onClick = { settingsTab = index }, label = { Text(label) }, shape = RoundedCornerShape(50))
                     }
                 }
                 when (settingsTab) {
