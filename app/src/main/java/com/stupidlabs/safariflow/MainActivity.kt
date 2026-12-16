@@ -116,6 +116,7 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
+    var webState: Bundle? = null
     var preview by mutableStateOf<Bitmap?>(null)
 }
 
@@ -298,6 +299,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
         }
         item.web = null
+        item.webState = null
         item.preview?.recycle()
         item.preview = null
         tabs.remove(item)
@@ -395,7 +397,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 // Android requires the crashed renderer's WebView to be removed
                                                 // and destroyed; retaining it can poison later tab recreations.
                                                 displayedTab.web = null
+                                                displayedTab.webState = null
                                                 view?.let { crashed ->
+                                                    (crashed.parent as? ViewGroup)?.removeView(crashed)
                                                     runCatching {
                                                         crashed.stopLoading()
                                                         crashed.removeAllViews()
@@ -454,7 +458,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             else if (scrollY < oldScrollY) chromeHidden = false
                                         }
                                         displayedTab.web = this
-                                        loadUrl(displayedTab.url)
+                                        val restoredState = displayedTab.webState?.let { saved -> restoreState(saved) }
+                                        if (restoredState == null) {
+                                            displayedTab.webState = null
+                                            loadUrl(displayedTab.url)
+                                        } else {
+                                            displayedTab.webState = null
+                                        }
                                     }
                                 },
                                 onRelease = { released ->
@@ -463,6 +473,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                     // processes, DOM heaps and GPU resources.
                                     if (displayedTab.web === released) displayedTab.web = null
                                     runCatching {
+                                        displayedTab.webState = Bundle().also { released.saveState(it) }
                                         released.stopLoading()
                                         released.webChromeClient = null
                                         released.webViewClient = WebViewClient()
@@ -620,6 +631,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 if (web.parent == null) runCatching { web.stopLoading(); web.removeAllViews(); web.destroy() }
                             }
                             item.web = null
+                            item.webState = null
                             item.preview?.recycle()
                             item.preview = null
                             tabs.remove(item)
