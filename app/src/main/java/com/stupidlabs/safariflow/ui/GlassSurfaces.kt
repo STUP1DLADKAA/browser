@@ -20,12 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
  */
 fun Modifier.browserGlassSurface(dark: Boolean, radius: Dp): Modifier {
     val shape = RoundedCornerShape(radius)
-    val base = if (dark) Color(0xFF252A34).copy(alpha = 0.91f)
-        else Color(0xFFFFFFFF).copy(alpha = 0.86f)
-    val tint = if (dark) Color(0xFF46566E).copy(alpha = 0.24f)
-        else Color(0xFFEAF2FF).copy(alpha = 0.56f)
-    val edge = if (dark) Color(0xFFB8C9E0).copy(alpha = 0.20f)
-        else Color(0xFF8298B7).copy(alpha = 0.22f)
+    val base = if (dark) BrowserPalette.darkGlassBase.copy(alpha = 0.91f)
+        else BrowserPalette.lightGlassBase.copy(alpha = 0.86f)
+    val tint = if (dark) BrowserPalette.darkGlassTint.copy(alpha = 0.24f)
+        else BrowserPalette.lightGlassTint.copy(alpha = 0.56f)
+    val edge = if (dark) BrowserPalette.darkGlassEdge.copy(alpha = 0.20f)
+        else BrowserPalette.lightGlassEdge.copy(alpha = 0.22f)
 
     return this
         .shadow(if (dark) 9.dp else 7.dp, shape, clip = false)
