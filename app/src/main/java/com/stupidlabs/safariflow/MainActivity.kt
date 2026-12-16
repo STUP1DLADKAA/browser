@@ -209,6 +209,10 @@ private fun BrowserApp(initialUrl: String? = null) {
     var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "brave") ?: "brave") }
     var customSearchUrl by remember { mutableStateOf(prefs.getString("custom_search_url", "https://search.brave.com/search?q={query}") ?: "https://search.brave.com/search?q={query}") }
     var shortcutColumns by remember { mutableIntStateOf(prefs.getInt("shortcut_columns", 4)) }
+    var homeSearchSize by remember { mutableIntStateOf(prefs.getInt("home_search_size", 88)) }
+    var pinShape by remember { mutableStateOf(prefs.getString("pin_shape", "squircle") ?: "squircle") }
+    var toolbarPosition by remember { mutableStateOf(prefs.getString("toolbar_position", "top") ?: "top") }
+    var editingShortcutOriginal by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark_mode", false)) "dark" else "system") ?: "system") }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val darkMode = when (themeMode) {
@@ -224,7 +228,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var canForward by remember { mutableStateOf(false) }
     var chromeHidden by remember { mutableStateOf(false) }
     var chromeHeightPx by remember { mutableIntStateOf(0) }
-    val chromeTranslation by animateFloatAsState(if (chromeHidden) -chromeHeightPx.toFloat() else 0f, browserSoftSpring(), label = "chrome-scroll-away")
+    val chromeTranslation by animateFloatAsState(if (chromeHidden) (if (toolbarPosition == "bottom") chromeHeightPx.toFloat() else -chromeHeightPx.toFloat()) else 0f, browserSoftSpring(), label = "chrome-scroll-away")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     LaunchedEffect(editing) {
@@ -318,7 +322,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                 ) { targetTabId ->
                     val displayedTab = tabs.firstOrNull { it.id == targetTabId }
                     if (displayedTab == null || displayedTab.url == "about:blank") {
-                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true }, onVoice = { launchVoiceSearch() })
+                        StartPage(shortcuts = shortcuts, darkMode = darkMode, columns = shortcutColumns, searchSize = homeSearchSize, pinShape = pinShape,
+                            onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { editingShortcutOriginal = null; shortcutInput = ""; showAddShortcut = true },
+                            onEditPin = { shortcutInput = it; editingShortcutOriginal = it; showPinActions = true })
                     } else {
                         key(displayedTab.id) {
                             AndroidView(
@@ -426,12 +432,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                 color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent
             )
             if (!fullscreen) Column(
-                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth()
+                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
                     .onSizeChanged { chromeHeightPx = it.height }
                     .graphicsLayer { translationY = chromeTranslation }
                     .zIndex(3f).background(MaterialTheme.colorScheme.surface)
             ) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding()
+                Row(Modifier.fillMaxWidth()
                     .padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack) {
@@ -464,7 +471,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
             }
             if (chromeHidden && !fullscreen) {
-                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                Box(Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier)
                     .pointerInput(Unit) { detectTapGestures { chromeHidden = false } }
                     .pointerInput(Unit) { detectHorizontalDragGestures(onHorizontalDrag = { _, _ -> chromeHidden = false }) })
             }
@@ -802,7 +810,42 @@ private fun BrowserApp(initialUrl: String? = null) {
             readingList.toList().forEach { link -> Row(Modifier.fillMaxWidth().clickable { showReadingList = false; navigate(link) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(link, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis); IconButton(onClick = { readingList.remove(link); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() }) { Icon(Icons.Default.Delete, "Remove") } } }
             }
         }
-        if (showAddShortcut) AlertDialog(onDismissRequest = { showAddShortcut = false }, title = { Text("Add shortcut") }, text = { OutlinedTextField(value = shortcutInput, onValueChange = { shortcutInput = it }, singleLine = true, label = { Text("Website or domain") }) }, confirmButton = { TextButton(onClick = { val raw = shortcutInput.trim(); val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"; if (raw.isNotBlank() && url !in shortcuts) { shortcuts.add(url); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }; showAddShortcut = false }) { Text("Add") } }, dismissButton = { TextButton(onClick = { showAddShortcut = false }) { Text("Cancel") } })
+        if (showPinActions) AlertDialog(
+            onDismissRequest = { showPinActions = false },
+            title = { Text("Pinned website") },
+            text = { Text(shortcutInput) },
+            confirmButton = { TextButton(onClick = { showPinActions = false; showAddShortcut = true }) { Text("Edit") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        shortcuts.remove(shortcutInput)
+                        prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply()
+                        showPinActions = false
+                    }) { Text("Remove") }
+                    TextButton(onClick = { showPinActions = false }) { Text("Cancel") }
+                }
+            }
+        )
+        if (showAddShortcut) AlertDialog(
+            onDismissRequest = { showAddShortcut = false; editingShortcutOriginal = null },
+            title = { Text(if (editingShortcutOriginal == null) "Add Pin" else "Edit Pin") },
+            text = { OutlinedTextField(value = shortcutInput, onValueChange = { shortcutInput = it }, singleLine = true, label = { Text("Website or domain") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val raw = shortcutInput.trim()
+                    val url = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "https://$raw"
+                    editingShortcutOriginal?.let { shortcuts.remove(it) }
+                    if (raw.isNotBlank()) {
+                        shortcuts.remove(url)
+                        shortcuts.add(url)
+                        prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply()
+                    }
+                    editingShortcutOriginal = null
+                    showAddShortcut = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAddShortcut = false; editingShortcutOriginal = null }) { Text("Cancel") } }
+        )
         if (showBookmarks) ModalBottomSheet(onDismissRequest = { showBookmarks = false }) {
             Column(Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
             Text("Bookmarks", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(22.dp))
@@ -835,72 +878,77 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit, onVoice: () -> Unit) {
-    val page = MaterialTheme.colorScheme.surfaceContainerLowest
-    val surface = MaterialTheme.colorScheme.surfaceContainerLow
-    val ink = if (darkMode) Color(0xFFF7F7F8) else Color(0xFF17181B)
-    val muted = if (darkMode) Color(0xFF9A9EAA) else Color(0xFF697181)
-    val edge = MaterialTheme.colorScheme.outlineVariant
-    BoxWithConstraints(Modifier.fillMaxSize().background(page)) {
-        val compact = maxWidth < 360.dp || maxHeight < 650.dp
-        Column(
-            Modifier.fillMaxWidth().widthIn(max = 560.dp).align(Alignment.TopCenter)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (maxWidth < 360.dp) 20.dp else 26.dp)
-                .padding(top = if (compact) 54.dp else 86.dp, bottom = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("orbit", fontSize = if (compact) 34.sp else 40.sp, fontWeight = FontWeight.Bold,
-                color = ink, letterSpacing = (-2).sp)
-            Spacer(Modifier.height(if (compact) 30.dp else 42.dp))
-            Row(
-                Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(34.dp))
-                    .browserMaterialSurface(28.dp)
-                    .clickable { onSearch("") }.padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
+private fun StartPage(
+    shortcuts: List<String>,
+    darkMode: Boolean,
+    columns: Int,
+    searchSize: Int,
+    pinShape: String,
+    onSearch: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onAdd: () -> Unit,
+    onEditPin: (String) -> Unit
+) {
+    val shape = when (pinShape) {
+        "circle" -> RoundedCornerShape(50)
+        "pill" -> RoundedCornerShape(28.dp)
+        else -> RoundedCornerShape(20.dp)
+    }
+    val count = columns.coerceIn(3, 5)
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+        Box(Modifier.fillMaxWidth().weight(0.72f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(searchSize.dp).shadow(8.dp, RoundedCornerShape(30.dp))
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .combinedClickable(onClick = { onSearch("") }, onLongClick = { onSearch("") }),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Search, null, tint = Blue, modifier = Modifier.size(23.dp))
-                Spacer(Modifier.width(14.dp))
-                Text("Search Brave or type a URL", color = muted, fontSize = 15.sp,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice search", tint = muted, modifier = Modifier.size(21.dp)) }
+                Icon(Icons.Default.Search, "Search or enter a URL",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size((searchSize * 0.48f).dp))
             }
-            if (shortcuts.isNotEmpty()) {
-                Spacer(Modifier.height(if (compact) 28.dp else 38.dp))
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(surface).border(1.dp, edge, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 10.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    shortcuts.take(8).chunked(3).forEach { shortcutRow ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            shortcutRow.forEach { link ->
-                                val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { onOpen(link) }.padding(vertical = 5.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                                        Text(host.take(1).uppercase(), color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                    }
-                                    Spacer(Modifier.height(7.dp))
-                                    Text(host, color = ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+        }
+        Column(Modifier.fillMaxWidth().weight(0.55f).padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.Top) {
+            shortcuts.chunked(count).forEach { rowPins ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowPins.forEach { link ->
+                        val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
+                        Column(
+                            Modifier.weight(1f).clip(shape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .combinedClickable(onClick = { onOpen(link) }, onLongClick = { onEditPin(link) })
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center) {
+                                Text(host.firstOrNull()?.uppercase() ?: "•",
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             }
-                            repeat(3 - shortcutRow.size) { Spacer(Modifier.weight(1f)) }
+                            Spacer(Modifier.height(6.dp))
+                            Text(host, color = ink, fontSize = 11.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onAdd) { Text("Add shortcut") }
-                    }
+                    repeat(count - rowPins.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = onAdd) {
+                    Icon(Icons.Default.Add, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add Pin")
                 }
             }
         }
+        Spacer(Modifier.weight(0.08f))
     }
 }
 
