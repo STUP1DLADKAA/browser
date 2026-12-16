@@ -468,7 +468,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                 onClick = { showMenu = false; newTab(); navigate("https://translate.google.com") })
             DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook, null) }, onClick = { showMenu = false; showReadingList = true })
             DropdownMenuItem(text = { Text("Save to reading list") }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { showMenu = false; if (address.isNotBlank() && address !in readingList) { readingList.add(0, address); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() } })
-            DropdownMenuItem(text = { Text(if (darkMode) "Light appearance" else "Dark appearance") }, leadingIcon = { Icon(Icons.Default.DarkMode, null) }, onClick = { darkMode = !darkMode; prefs.edit().putBoolean("dark_mode", darkMode).apply(); showMenu = false; (context as? Activity)?.recreate() })
+            DropdownMenuItem(text = { Text(if (darkMode) "Light appearance" else "Dark appearance") }, leadingIcon = { Icon(Icons.Default.DarkMode, null) }, onClick = { themeMode = if (darkMode) "light" else "dark"; prefs.edit().putString("theme_mode", themeMode).apply(); showMenu = false })
             DropdownMenuItem(text = { Text("Add current page to shortcuts") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { shortcutInput = address; showMenu = false; showAddShortcut = true })
             DropdownMenuItem(text = { Text("Tabs and groups") }, leadingIcon = { Icon(Icons.Default.Tab,null) }, onClick={showMenu=false;showTabs=true})
             DropdownMenuItem(text = { Text("Settings / Control Center") }, leadingIcon = { Icon(Icons.Default.Tune,null) }, onClick={showMenu=false;showSettings=true})
