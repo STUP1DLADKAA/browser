@@ -6,11 +6,11 @@ This is a prototype implementation of the product specification. It is not yet a
 
 - Android WebView navigation, address/search bar, reload, back/forward and sharing.
 - Fixed search provider for web queries; users cannot switch providers in the app.
-- Custom homepage speed-dial shortcuts with persistent storage and horizontal scrolling.
+- Minimalist Orbit start page with a prominent Google search field, horizontal favourite-site shortcuts and no advertising/news feed.
 - Opening HTTP/HTTPS links shared from other apps.
 - Persistent bookmarks, reading list and recent URL history.
 - Persistent tab URL/title/group metadata and restore-on-launch.
-- Chrome-inspired two-column tab grid with page cards, close and pin controls, pinned-first ordering, persistence and recently closed tab restoration.
+- Full-screen Chrome-inspired tab overview with searchable two-column cards, captured page thumbnails, grid/list toggle, close and pin controls, pinned-first ordering, persistence and recently closed tab restoration.
 - Basic tab categories: normal, private-labelled and safe-labelled; private URLs are excluded from saved history.
 - Tab group labels and basic domain-based close-all action.
 - Long-press tab control to open a tab; swipe on the bottom bar switches tabs and swipe-up closes the active tab then opens a new one.
@@ -21,7 +21,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Minimalist start page with centered Orbit identity, one search field and compact shortcut icons.
 - Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
 - Pinned tabs: pin/unpin in the tab switcher, pinned-first ordering, persistence across relaunch, and preservation during bulk close of unpinned tabs.
-- EasyList and EasyPrivacy maintained filter downloads, daily refresh, cached domain-rule blocking in WebView, plus popup window setting. The current parser handles network host rules only; it does not implement cosmetic CSS selectors, scriptlets, full ABP syntax or Brave Shields parity.
+- EasyList, EasyPrivacy and StevenBlack hosts-list downloads with daily refresh and cached network-domain blocking in WebView. Generic and YouTube-specific cosmetic selectors are also hidden with injected page CSS. This does not reliably block YouTube in-stream/server-inserted ads and is not full ABP syntax, scriptlet or Brave Shields parity.
 - Selected-text capture into a persistent scrapbook list.
 - DownloadManager handoff to Android Downloads.
 - Find-in-page, text zoom, desktop user-agent request and toolbar row preference.
