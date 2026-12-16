@@ -487,21 +487,30 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
                         }
                                 if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
-                                    DropdownMenuItem(text = { Text("Back") }, leadingIcon = { Icon(Icons.Default.ArrowBack, null) },
-                                        enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() })
-                                    DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
-                                        enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() })
-                                    DropdownMenuItem(text = { Text(if (progress in 1..99) "Stop loading" else "Reload") },
-                                        leadingIcon = { Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, null) },
-                                        onClick = { showMenu = false; if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() })
-                                    DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) },
-                                        enabled = address.isNotBlank(), onClick = {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() }) {
+                                            Icon(Icons.Default.ArrowBack, "Back")
+                                        }
+                                        IconButton(enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() }) {
+                                            Icon(Icons.Default.ArrowForward, "Forward")
+                                        }
+                                        IconButton(onClick = {
+                                            showMenu = false
+                                            if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()
+                                        }) {
+                                            Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
+                                                if (progress in 1..99) "Stop loading" else "Reload")
+                                        }
+                                        IconButton(enabled = address.isNotBlank(), onClick = {
                                             showMenu = false
                                             val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                                 type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
                                             }
                                             context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
-                                        })
+                                        }) { Icon(Icons.Default.Share, "Share") }
+                                    }
                                     HorizontalDivider()
                                     DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) },
                                         onClick = { showMenu = false; newTab() })
@@ -684,18 +693,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                         IconButton(onClick = { navigate(address) }) { Icon(Icons.Default.ArrowForward, "Search with Brave", tint = MaterialTheme.colorScheme.primary) }
                     }
                     Spacer(Modifier.height(18.dp))
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Brave AI answers", style = MaterialTheme.typography.titleSmall)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text("AI summaries appear in Brave Search when available. JavaScript, DOM storage and cookies are enabled for search sessions.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
                     Spacer(Modifier.height(18.dp))
                     Text("Quick access", style = MaterialTheme.typography.titleSmall)
                     shortcuts.take(6).forEach { shortcut ->
