@@ -13,6 +13,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.webkit.*
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -98,10 +100,14 @@ class MainActivity : ComponentActivity() {
         val savedDark = getSharedPreferences("browser", 0).getBoolean("dark_mode", false)
         setTheme(if (savedDark) R.style.OrbitThemeDark else R.style.OrbitThemeLight)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(245,245,247)
-        window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !savedDark
+            isAppearanceLightNavigationBars = !savedDark
+        }
         if (Build.VERSION.SDK_INT >= 30) display?.supportedModes?.maxByOrNull { it.refreshRate }?.let { mode -> window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId } }
         setContent { BrowserApp(intent?.dataString) }
     }
@@ -203,13 +209,17 @@ private fun BrowserApp(initialUrl: String? = null) {
     val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
         val window = (context as? Activity)?.window
-        val systemBar = if(darkMode) android.graphics.Color.rgb(17,18,22) else android.graphics.Color.rgb(245,245,247)
-        window?.statusBarColor = systemBar
-        window?.navigationBarColor = systemBar
-        window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window?.let { hostWindow ->
+            hostWindow.statusBarColor = android.graphics.Color.TRANSPARENT
+            hostWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
+            WindowInsetsControllerCompat(hostWindow, hostWindow.decorView).apply {
+                isAppearanceLightStatusBars = !darkMode
+                isAppearanceLightNavigationBars = !darkMode
+            }
+        }
     }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().background(pageColor)) {
+        Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             if (!fullscreen && progress in 1..99) LinearProgressIndicator(
                 progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
