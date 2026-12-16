@@ -5,7 +5,7 @@ plugins {
 }
 extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.stupidlabs.safariflow"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.stupidlabs.safariflow"
         minSdk = 26
