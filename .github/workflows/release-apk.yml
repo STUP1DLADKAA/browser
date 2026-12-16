@@ -29,24 +29,13 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools build-tools;36.0.0'
-
-      - name: Install Android API 37 preview platform
-        shell: bash
-        run: |
-          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
-          ANDROID_CLI="$(find "$HOME" -type f -name android -perm -u+x | head -n 1)"
-          test -n "$ANDROID_CLI"
-          echo "$(dirname "$ANDROID_CLI")" >> "$GITHUB_PATH"
-          "$ANDROID_CLI" sdk install --canary platforms/android-37
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Set up Gradle and dependency cache
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      # The published adblock-rs-kt-wrapper AAR contains prebuilt JNI libraries
-      # for armeabi-v7a, arm64-v8a, x86 and x86_64; no local Rust/NDK build is needed.
       - name: Restore persistent signing identity
         uses: actions/cache@v4
         with:
@@ -94,14 +83,19 @@ jobs:
       - name: Assemble signed release APK
         run: gradle :app:assembleRelease --stacktrace
 
-      - name: Verify APK and signature
+      - name: Verify APK alignment, package metadata and signatures
         shell: bash
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 1
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging "$APK")"
+          echo "$BADGING" | head -n 1
+          echo "$BADGING" | grep -F "package: name='com.stupidlabs.safariflow'"
+          echo "$BADGING" | grep -F "sdkVersion:'26'"
 
       - name: Prepare versioned release asset
         shell: bash
