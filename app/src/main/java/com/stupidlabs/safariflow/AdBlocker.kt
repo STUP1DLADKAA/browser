@@ -39,11 +39,18 @@ class AdBlocker(private val context: Context) : AutoCloseable {
         executor.execute {
             val blocked = HashSet<String>(32_000)
             val exceptions = HashSet<String>(512)
-            val bundledHosts = File(context.filesDir, "filters_3.txt")
-            if (!bundledHosts.exists()) {
-                runCatching {
-                    context.assets.open("adblock/hosts.txt").use { input ->
-                        bundledHosts.outputStream().use { output -> input.copyTo(output) }
+            val bundledFilters = listOf(
+                0 to "adblock/easylist.txt",
+                2 to "adblock/ublock-filters.txt",
+                3 to "adblock/hosts.txt"
+            )
+            bundledFilters.forEach { (index, assetPath) ->
+                val target = File(context.filesDir, "filters_$index.txt")
+                if (!target.exists()) {
+                    runCatching {
+                        context.assets.open(assetPath).use { input ->
+                            target.outputStream().use { output -> input.copyTo(output) }
+                        }
                     }
                 }
             }
