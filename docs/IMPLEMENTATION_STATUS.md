@@ -20,6 +20,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Orbit's floating bottom navigation: separate raised address/search pill and independent back, tab and menu controls, without a continuous container behind them; forward navigation remains available in the overflow menu.
 - Minimalist start page with centered Orbit identity, one search field and compact shortcut icons.
 - Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
+- Spatial spring transitions between active tab IDs, alongside the existing searchable card/grid tab overview.
 - Lightweight Safari-inspired glass treatment for the address/search capsule, start-page search surface and tab cards, with shared light/dark visual tokens and reusable spring specifications. The effect uses translucent gradients and edge highlights rather than real-time blur over WebView content.
 - WebView scroll-linked browser chrome: downward page scrolling compacts the floating navigation controls; upward scrolling restores their expanded sizing. Address focus and page-load progress use interruptible spring animation.
 - Transparent edge-to-edge status/navigation bars with safe-drawing and IME insets applied to browser content.
