@@ -160,12 +160,14 @@ class AdBlocker(private val context: Context) : AutoCloseable {
     }
 
     /** CSS and scriptlets returned by Brave's cosmetic engine for this document. */
-    fun cosmeticInjection(pageUrl: String): String? {
-        val resources = engine?.cosmeticResources(pageUrl) ?: return null
+    fun cosmeticInjection(pageUrl: String): String? = synchronized(engineLock) {
+        // Cosmetic lookups use the same lock as network checks and engine swaps.
+        // This prevents a filter refresh from closing the JNI engine mid-call.
+        val resources = engine?.cosmeticResources(pageUrl) ?: return@synchronized null
         val css = resources.css()
         val js = resources.js
-        if (css.isBlank() && js.isBlank()) return null
-        return "(function(){try{" +
+        if (css.isBlank() && js.isBlank()) return@synchronized null
+        "(function(){try{" +
             "var css=${JSONObject.quote(css)};" +
             "if(css){var s=document.createElement('style');s.textContent=css;(document.head||document.documentElement).appendChild(s);}" +
             js +
