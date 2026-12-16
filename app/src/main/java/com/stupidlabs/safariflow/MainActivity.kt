@@ -241,6 +241,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     val history = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("history", emptySet()) ?: emptySet()) } }
     var progress by remember { mutableIntStateOf(0) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
     var chromeHidden by remember { mutableStateOf(false) }
@@ -328,6 +329,10 @@ private fun BrowserApp(initialUrl: String? = null) {
             Box(Modifier.fillMaxSize()) {
                 val tab = active()
                 AnimatedContent(
+                    modifier = Modifier.fillMaxSize().padding(
+                        top = if (!fullscreen && toolbarPosition != "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp else 0.dp,
+                        bottom = if (!fullscreen && toolbarPosition == "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp else 0.dp
+                    ),
                     targetState = tab?.id ?: -1,
                     transitionSpec = {
                         (fadeIn(animationSpec = browserSoftSpring()) +
@@ -343,7 +348,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                             onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { editingShortcutOriginal = null; shortcutInput = ""; showAddShortcut = true },
                             onEditPin = { shortcutInput = it; editingShortcutOriginal = it; showPinActions = true })
                     } else {
-                        key(displayedTab.id) {
+                        key(displayedTab.id, webViewGeneration) {
                             AndroidView(
                                 modifier = Modifier.fillMaxSize(),
                                 factory = { ctx ->
@@ -357,7 +362,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         settings.domStorageEnabled = true
                                         settings.loadsImagesAutomatically = true
                                         settings.cacheMode = WebSettings.LOAD_DEFAULT
-                                        settings.offscreenPreRaster = true
                                         settings.useWideViewPort = true
                                         settings.loadWithOverviewMode = true
                                         settings.builtInZoomControls = false
@@ -376,6 +380,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 chromeHidden = false
                                                 displayedTab.url = url ?: displayedTab.url; address = displayedTab.url; progress = 5
                                             }
+                                            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                                                displayedTab.web = null
+                                                if (activeId == displayedTab.id) webViewGeneration++
+                                                return true
+                                            }
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 val pageView = view ?: return
                                                 displayedTab.url = url ?: displayedTab.url; displayedTab.title = pageView.title ?: displayedTab.url; address = displayedTab.url
@@ -384,17 +393,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 val nativeCosmetics = adBlocker.cosmeticInjection(url ?: pageView.url.orEmpty())
                                                 val fallbackCosmetics = if (youtubeCosmetics && url?.contains("youtube.com", true) == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER
                                                 pageView.evaluateJavascript(nativeCosmetics ?: fallbackCosmetics, null)
-                                                pageView.post {
-                                                    runCatching {
-                                                        if (pageView.width > 0 && pageView.height > 0) {
-                                                            val thumb = Bitmap.createBitmap(360, 240, Bitmap.Config.RGB_565)
-                                                            val canvas = Canvas(thumb)
-                                                            canvas.scale(360f / pageView.width, 240f / pageView.height)
-                                                            pageView.draw(canvas)
-                                                            displayedTab.preview = thumb
-                                                        }
-                                                    }
-                                                }
                                             }
                                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                                 val requestUrl = request?.url?.toString() ?: return null
@@ -988,6 +986,7 @@ private fun StartPage(
     onAdd: () -> Unit,
     onEditPin: (String) -> Unit
 ) {
+    var homeQuery by remember { mutableStateOf("") }
     val shape = when (pinShape) {
         "circle" -> RoundedCornerShape(50)
         "pill" -> RoundedCornerShape(28.dp)
@@ -998,16 +997,29 @@ private fun StartPage(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         Box(Modifier.fillMaxWidth().weight(0.72f), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(searchSize.dp).shadow(8.dp, RoundedCornerShape(30.dp))
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .combinedClickable(onClick = { onSearch("") }, onLongClick = { onSearch("") }),
-                contentAlignment = Alignment.Center
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(58.dp)
+                    .shadow(3.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(start = 18.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, "Search or enter a URL",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size((searchSize * 0.48f).dp))
+                Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                BasicTextField(
+                    value = homeQuery, onValueChange = { homeQuery = it },
+                    modifier = Modifier.weight(1f), singleLine = true,
+                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearch(homeQuery) }),
+                    decorationBox = { inner -> Box {
+                        if (homeQuery.isEmpty()) Text("Search or enter address", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        inner()
+                    } }
+                )
+                IconButton(onClick = { onSearch(homeQuery) }) {
+                    Icon(Icons.Default.ArrowForward, "Search", tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
         Column(Modifier.fillMaxWidth().weight(0.55f).padding(horizontal = 18.dp),
