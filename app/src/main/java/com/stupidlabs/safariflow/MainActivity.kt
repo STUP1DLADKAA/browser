@@ -22,7 +22,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -71,13 +70,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import com.stupidlabs.safariflow.ui.BrowserPalette
 import com.stupidlabs.safariflow.ui.browserGlassSurface
+import com.stupidlabs.safariflow.ui.browserSoftSpring
 import com.stupidlabs.safariflow.ui.browserSpring
 
 private const val GENERIC_COSMETIC_FILTER = """(function(){if(window.__orbitCosmetics)return;window.__orbitCosmetics=true;var css='[class*="ad-container"],[class*="ad-slot"],[id*="google_ads"],.adsbygoogle,.ad-banner,.sponsored-content{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);})();"""
 private const val YOUTUBE_COSMETIC_FILTER = """(function(){if(window.__orbitYoutubeCosmetics)return;window.__orbitYoutubeCosmetics=true;var css='ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,#player-ads,#masthead-ad,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-in-feed-ad-layout-renderer{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);var clean=function(){document.querySelectorAll('ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer').forEach(function(e){e.remove()})};new MutationObserver(clean).observe(document.documentElement,{childList:true,subtree:true});clean();})();"""
 
-private val Blue = Color(0xFF087FF5)
+private val Blue = BrowserPalette.accent
 private val Ink = Color(0xFF17202C)
 private val Muted = Color(0xFF7D8794)
 private val Page = Color(0xFFF4F5F7)
@@ -218,9 +219,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                 AnimatedContent(
                     targetState = tab == null || tab.url == "about:blank",
                     transitionSpec = {
-                        (fadeIn(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) +
+                        (fadeIn(animationSpec = browserSoftSpring()) +
                             slideInVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) { it / 24 }) togetherWith
-                            (fadeOut(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) +
+                            (fadeOut(animationSpec = browserSoftSpring()) +
                                 slideOutVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) { -it / 32 })
                     },
                     label = "browser-page-transition"
@@ -580,7 +581,7 @@ private fun SettingRow(label:String,checked:Boolean,onChange:(Boolean)->Unit){Ro
 
 @Composable
 private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if(enabled) 1f else 0.94f, animationSpec = spring(stiffness = 620f, dampingRatio = 0.72f), label = "action-scale")
+    val scale by animateFloatAsState(if(enabled) 1f else 0.94f, animationSpec = browserSpring(), label = "action-scale")
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
         Icon(icon, label, tint = if (enabled) Blue else Color(0xFFBBC2CB))
     }
