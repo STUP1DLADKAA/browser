@@ -1,76 +1,49 @@
 # Orbit implementation status
 
-This is a prototype implementation of the product specification. It is not yet a release-verified, production browser. The status below describes the code currently present on main.
+This document describes the implementation currently on `main`. Orbit is a native Kotlin / Jetpack Compose browser using Android System WebView. A successful CI build verifies compilation and APK packaging, but it does not replace real-device, accessibility, privacy or site-compatibility testing.
 
-## Working implementation in this prototype
+## Current browser experience
 
-- Android WebView navigation, address/search bar, reload, back/forward and sharing.
-- Fixed search provider for web queries; users cannot switch providers in the app.
-- Minimalist Orbit start page with a prominent Google search field, horizontal favourite-site shortcuts and no advertising/news feed.
-- Opening HTTP/HTTPS links shared from other apps.
-- Persistent bookmarks, reading list and recent URL history.
-- Persistent tab URL/title/group metadata and restore-on-launch.
-- Full-screen Chrome-inspired tab overview with searchable two-column cards, captured page thumbnails, grid/list toggle, close and pin controls, pinned-first ordering, persistence and recently closed tab restoration.
-- Basic tab categories: normal, private-labelled and safe-labelled; private URLs are excluded from saved history.
-- Tab group labels and basic domain-based close-all action.
-- Long-press tab control to open a tab; swipe on the bottom bar switches tabs and swipe-up closes the active tab then opens a new one.
-- Configurable gesture enablement and sensitivity.
-- Light/dark theme applied to the Android activity, Compose surfaces, system bars, dialogs and WebView color-scheme preference; algorithmic WebView darkening is enabled where supported.
-- Refined adaptive Orbit launcher icon with an original faceted kite mark and deep navy app-icon background (Android 8.0+).
-- Orbit's floating bottom navigation: separate raised address/search pill and independent back, tab and menu controls, without a continuous container behind them; forward navigation remains available in the overflow menu.
-- Minimalist start page with centered Orbit identity, one search field and compact shortcut icons.
-- Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
-- Spatial spring transitions between active tab IDs, alongside the existing searchable card/grid tab overview.
-- Lightweight Safari-inspired glass treatment for the address/search capsule, start-page search surface and tab cards, with shared light/dark visual tokens and reusable spring specifications. The effect uses translucent gradients and edge highlights rather than real-time blur over WebView content.
-- WebView scroll-linked browser chrome: downward page scrolling compacts the floating navigation controls; upward scrolling restores their expanded sizing. Address focus and page-load progress use interruptible spring animation.
-- Transparent edge-to-edge status/navigation bars with safe-drawing and IME insets applied to browser content.
-- Pinned tabs: pin/unpin in the tab switcher, pinned-first ordering, persistence across relaunch, and preservation during bulk close of unpinned tabs.
-- EasyList, EasyPrivacy and StevenBlack hosts-list downloads with daily refresh and cached network-domain blocking in WebView. Generic and YouTube-specific cosmetic selectors are also hidden with injected page CSS. This does not reliably block YouTube in-stream/server-inserted ads and is not full ABP syntax, scriptlet or Brave Shields parity.
-- Selected-text capture into a persistent scrapbook list.
-- DownloadManager handoff to Android Downloads.
-- Find-in-page, text zoom, desktop user-agent request and toolbar row preference.
-- Settings / quick-control sheet, fullscreen state toggle, shortcut creation and reading list UI.
-- WebView Safe Browsing enabled when supported by the installed provider.
+- Chrome-style top browser chrome with an opaque Material 3 omnibox, security/domain indicator, loading progress, back/reload controls, live square tab counter and overflow menu.
+- Scroll-linked toolbar compaction and expansion; page progress is displayed directly above the omnibox.
+- Full-screen search surface with focus, clear and Android speech-recognition input.
+- Brave Search is the default provider for plain-text omnibox and new-tab searches: `https://search.brave.com/search?q=...`.
+- Brave Search is allowed through the request blocker, including subdomains, so its own search and AI-answer resources are not filtered by the browser's domain lists. Brave controls whether an AI answer is available for a particular query; Orbit does not synthesize or guarantee AI answers.
+- New Tab Page with Brave search, a three-column quick-access shortcut grid and shortcut creation.
+- Material You theme support: System, Light, Dark and Dynamic. Dynamic wallpaper colors are used on Android 12+; older versions use a blue-toned Material 3 fallback.
+- Opaque tonal Material 3 surfaces and crisp outlines. No translucent/frosted-glass blur treatment is used.
+- Shared spring motion for chrome sizing, page transitions, search overlay and tab cards; tab cards scale on press and can be swiped horizontally to close.
+- Compact Settings sheet split into General, Privacy and Appearance categories. Ad/tracker blocking, Brave Search information, theme, gesture, popup, text-size, toolbar and clear-data controls are grouped by category.
+- Clear browsing data removes cookies, WebStorage, cached files, form data and history while retaining bookmarks and open tabs.
+- Voice search uses Android's available speech-recognition activity. Availability and language support depend on the device's installed recognition provider.
 
-## Partial or prototype-only behavior
+## Preserved browser functionality
 
-- “Private” is a UI/session label, not a separately isolated WebView profile. WebView uses a shared cookie/storage profile in this app. Do not use it for sensitive browsing. Private tab URLs are not added to Orbit's history, but site cookies/storage are not independently isolated.
-- “Safe” currently uses the WebView Safe Browsing setting where supported; it is not a separate hardened profile or content safety guarantee.
-- Ad blocking is a small hard-coded host denylist, not maintained filter lists, cosmetic filtering, GDPR handling or overlay removal.
-- Popup blocking controls JavaScript window creation for newly created WebViews; it is not a comprehensive popup/redirect blocker.
-- Tab groups are labels on tabs, not nested stacks or two-level tab bars. Pinned tabs are a separate ordering/preservation feature.
-- Tab restore persists URL/title metadata, not renderer state, form data or scroll position.
-- Downloads are handed to Android DownloadManager; the app does not yet include a dedicated file manager.
-- Scrapbook supports saving selected page text; automatic page snipping and live snippet refresh are not implemented.
-- Fullscreen hides Orbit's in-app address and toolbar controls; immersive system-bar behavior and landscape-specific layouts still need work.
-- Toolbar row setting is persisted, but the full drag-and-drop 17-action toolbar editor is not implemented.
-- The interface uses opaque light/dark surfaces, subtle borders and restrained elevation. Liquid Glass/transparency effects were intentionally removed.
-- The app is branded Orbit, uses the user-supplied red-and-white Orbit mark, and applies safe-drawing and keyboard insets plus compact navigation sizing for narrow phone screens.
-- Requests the device's highest supported display mode for smoother UI; actual refresh rate remains controlled by Android and the display.
-- In-app update path that opens the private GitHub Releases page, forwards the signed-in WebView session cookie to APK downloads, records the APK download and hands it to Android's package installer. Users must be signed in to GitHub in Orbit to download from this private repository.
-- Google service entry points for Gemini, Gmail, Drive and Translate; these open their web apps in tabs and do not imply private Google API or Gemini model integration.
+- WebView navigation, Google Drive / Translate service shortcuts, downloads, find-in-page, sharing and desktop user-agent request.
+- Persistent bookmarks, reading list, history, tab metadata, tab pinning and recently closed tab restoration.
+- Searchable tab overview with grid/list views, thumbnails, pin controls and close actions.
+- Normal, private-labelled and safe-labelled tab types; private tab URLs are excluded from persisted history.
+- EasyList, EasyPrivacy and StevenBlack hosts-list downloads, daily refresh and cached network-domain filtering.
+- Generic and YouTube-specific cosmetic selectors are injected as best-effort page CSS.
+- Popup window creation control, Safe Browsing where supported, text zoom, fullscreen state, gesture navigation and configurable toolbar rows.
+- In-app update flow to GitHub Releases and Android package installer handoff.
 
-## Not implemented / requires a different architecture or additional work
+## Known limitations and testing notes
 
-- Secure app lock, PIN/biometric gate, single-tab wipe-on-exit and cryptographically isolated private/safe profiles.
-- True tab stacks, color-coded group management, website auto-grouping, sidebar/grid/landscape tab layouts and Android multi-window workflows.
-- Fully customizable gesture action maps, gesture zones and conflict arbitration with web-page scrolling.
-- Customizable menu ordering, priority-based settings, full toolbar editor and arbitrary address-bar item placement.
-- Notes editor attached to a page/snippet, robust scrapbook capture, page snipping with automatic refresh.
-- Full Brave Shields parity, full Adblock Plus/uBlock filter syntax, cosmetic/overlay filtering, scriptlets, GDPR controls and arbitrary page element hiding.
-- Dedicated in-app file manager, background media service, watch-later playlists and universal media controls.
-- User-script permission/runtime system and Chrome/Firefox/Edge extension compatibility.
-- Gaming mods and UI sound system.
+- Android System WebView is not the full Chrome browser engine distribution. Chrome extensions and full desktop browser extension APIs are not supported.
+- Brave Search AI answers are supplied by Brave's website and can vary by query, region, account and rollout. Orbit only preserves the site runtime (JavaScript, DOM storage, cookies and its own-domain allowlist).
+- Network filtering is domain-based and does not provide full Brave Shields / uBlock Origin parity. It cannot reliably remove every first-party ad, YouTube in-stream ad, cosmetic overlay, scriptlet or sponsored result.
+- The private-labelled tab is not a separately isolated WebView profile. Cookies and WebStorage are shared with normal tabs; do not treat it as a hardened private-browsing environment.
+- The safe-labelled tab is not a separate hardened profile or content-safety guarantee.
+- Tab restore persists URL/title/group metadata, not renderer state, form state or scroll position.
+- Voice recognition requires an installed Android speech-recognition provider. It may be unavailable offline or on some devices.
+- Dynamic colors require Android 12+; older Android versions use the bundled fallback palette.
+- Motion is spring-driven and avoids live WebView blur, but actual 60–120 fps performance depends on the device, WebView provider, page complexity and display refresh rate.
+- Clear browsing data is asynchronous for cookie removal; the UI confirms the action locally, while Android/WebView completes deletion.
+- Verify navigation, search suggestions, AI answer rendering, login/session persistence, cookie behavior, ad-blocker allowlisting, downloads, back handling, tab swipes and settings on physical devices including low-memory hardware.
 
-## Engine and privacy constraints
+## Build and release
 
-Orbit uses Android System WebView. It is a web-content component rather than a complete browser distribution. WebView exposes request interception, downloads and page find APIs, but the app must implement their lifecycle and UI. Chrome desktop extensions cannot simply be installed into WebView. Strong profile isolation and extension parity need an engine/runtime decision and security testing.
-
-References:
-- https://developer.android.com/develop/ui/views/layout/webapps/webview
-- https://developer.android.com/reference/android/webkit/WebViewClient
-- https://developer.android.com/reference/android/webkit/WebView
-
-## Release verification
-
-Only treat a build as usable after the latest GitHub Actions release workflow succeeds and the generated APK is verified. A successful source commit alone is not a successful build. The workflow caches and refreshes its generated signing identity between builds; cache loss can reset that identity. The earlier 0.4.0 prototype was signed with a per-run key, so users upgrading from it must uninstall that prototype once before installing 0.5.0. Subsequent updates should install in place while the signing cache remains available.
+- `.github/workflows/build-apk.yml` builds `app-debug.apk` on every push to `main` and uploads it as a 30-day GitHub Actions artifact.
+- `.github/workflows/android.yml` builds and verifies a signed release APK, then publishes it as a GitHub Release asset.
+- The release workflow caches the generated signing identity between builds. If the signing cache is lost, the release key can change and Android will reject an in-place update over an APK signed with the previous key. Keep the cache intact or configure a permanent signing key through repository secrets before distributing upgrades broadly.
