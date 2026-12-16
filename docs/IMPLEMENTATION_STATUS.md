@@ -1,49 +1,58 @@
 # Orbit implementation status
 
-This document describes the implementation currently on `main`. Orbit is a native Kotlin / Jetpack Compose browser using Android System WebView. A successful CI build verifies compilation and APK packaging, but it does not replace real-device, accessibility, privacy or site-compatibility testing.
+This document describes the code currently on `main`. Orbit is a Kotlin / Jetpack Compose browser using Android System WebView. CI compilation verifies packaging, not runtime behavior on physical devices.
 
-## Current browser experience
+## Browser UI
 
-- Chrome-style top browser chrome with an opaque Material 3 omnibox, security/domain indicator, loading progress, back/reload controls, live square tab counter and overflow menu.
-- Scroll-linked toolbar compaction and expansion; page progress is displayed directly above the omnibox.
-- Full-screen search surface with focus, clear and Android speech-recognition input.
-- Brave Search is the default provider for plain-text omnibox and new-tab searches: `https://search.brave.com/search?q=...`.
-- Brave Search is allowed through the request blocker, including subdomains, so its own search and AI-answer resources are not filtered by the browser's domain lists. Brave controls whether an AI answer is available for a particular query; Orbit does not synthesize or guarantee AI answers.
-- New Tab Page with Brave search, a three-column quick-access shortcut grid and shortcut creation.
-- Material You theme support: System, Light, Dark and Dynamic. Dynamic wallpaper colors are used on Android 12+; older versions use a blue-toned Material 3 fallback.
-- Opaque tonal Material 3 surfaces and crisp outlines. No translucent/frosted-glass blur treatment is used.
-- Shared spring motion for chrome sizing, page transitions, search overlay and tab cards; tab cards scale on press and can be swiped horizontally to close.
-- Compact Settings sheet split into General, Privacy and Appearance categories. Ad/tracker blocking, Brave Search information, theme, gesture, popup, text-size, toolbar and clear-data controls are grouped by category.
-- Clear browsing data removes cookies, WebStorage, cached files, form data and history while retaining bookmarks and open tabs.
-- Voice search uses Android's available speech-recognition activity. Availability and language support depend on the device's installed recognition provider.
+- Minimal new-tab screen with a large central search trigger, pinned-site tiles, and only the tab counter and overflow menu in browser chrome.
+- Pinned sites support add, edit, remove, and move up/down through long-press actions. Tile columns and shapes are customizable. Tiles currently display site initials, not live favicons.
+- Full-screen search/URL entry supports Android speech recognition and routes searches through Brave Search by default. DuckDuckGo, Startpage, and custom URL templates are configurable.
+- Brave Search AI answers are displayed by Brave's website when available; Orbit does not create or guarantee them.
+- Top or bottom browser chrome is translated by its full measured height when the page scrolls down, and returns when scrolling upward. A 2 dp loading indicator remains at the top edge.
+- The overflow menu is anchored to its three-dot trigger and contains Back, Forward, Reload/Stop, Share, New Tab, New Private Tab, Pin Current Site, Desktop Site, Shields toggle with a per-tab blocked-request count, and Settings.
+- The search surface and tab overview are full-screen dialogs. They do not yet implement exact-coordinate shared-bounds morphs from their originating controls.
+- Tab cards scale on press and can be dismissed with horizontal swipe. Swipe dismissal is threshold-based, not a 1:1 velocity-tracked finger-follow animation.
+- Material 3 surfaces are opaque. Appearance options include System, Light, Dark, Dynamic Color, Pure AMOLED Black, and Blue/Violet/Green/Orange accent presets.
+- Ergonomic settings include top/bottom toolbar placement, search button size, pinned-site columns and shape, page text scale, gesture sensitivity, and privacy controls.
+
+## Native ad-blocking
+
+- Uses `io.github.mlm-games:adblock:0.1.3`, a community Kotlin/JNI wrapper around Brave's open-source `adblock-rust` engine.
+- Network decisions are made from WebView `shouldInterceptRequest`; main-frame requests are classified as documents.
+- The app bundles EasyList rules, uBlock Origin core filters, StevenBlack hosts, and Brave adblock resource/scriptlet JSON under `app/src/main/assets/adblock/`.
+- On first launch, bundled lists are copied into app-private storage. EasyList, EasyPrivacy, uBlock filters, and the hosts list are then refreshed from upstream URLs when connectivity is available, with a 24-hour refresh interval.
+- The native engine supplies page-specific CSS selectors and scriptlet JavaScript. Current injection occurs after navigation/page completion, so it is not equivalent to a true document-start content-script system.
+- A parsed hosts-domain fallback remains available if the native library fails to initialize.
+- The UI counts requests blocked by the current tab. The count resets when the tab is recreated; it is not a global lifetime statistic.
+
+### Filtering limitations
+
+- YouTube and other first-party video advertising can change independently of filter lists. No promise is made that every in-stream or server-side ad will be removed.
+- Cosmetic and scriptlet injection is best-effort and may run after page scripts.
+- This is not full Brave Shields or full uBlock Origin browser-extension parity.
 
 ## Preserved browser functionality
 
-- WebView navigation, Google Drive / Translate service shortcuts, downloads, find-in-page, sharing and desktop user-agent request.
-- Persistent bookmarks, reading list, history, tab metadata, tab pinning and recently closed tab restoration.
-- Searchable tab overview with grid/list views, thumbnails, pin controls and close actions.
-- Normal, private-labelled and safe-labelled tab types; private tab URLs are excluded from persisted history.
-- EasyList, EasyPrivacy and StevenBlack hosts-list downloads, daily refresh and cached network-domain filtering.
-- Generic and YouTube-specific cosmetic selectors are injected as best-effort page CSS.
-- Popup window creation control, Safe Browsing where supported, text zoom, fullscreen state, gesture navigation and configurable toolbar rows.
-- In-app update flow to GitHub Releases and Android package installer handoff.
+- WebView navigation, multi-tab state, back/forward, reload/stop, desktop user-agent mode, downloads, find-in-page, share, and fullscreen.
+- Persistent bookmarks, history, reading list, tab metadata, tab pinning, and recently closed tab restoration.
+- Searchable tab overview with grid/list views and thumbnails.
+- Popup-window controls, Safe Browsing where supported, text zoom, and configurable gestures.
+- Clear browsing data removes cookies, WebStorage, cached files, form data, and history while retaining bookmarks and open tabs.
 
-## Known limitations and testing notes
+## Privacy and platform limitations
 
-- Android System WebView is not the full Chrome browser engine distribution. Chrome extensions and full desktop browser extension APIs are not supported.
-- Brave Search AI answers are supplied by Brave's website and can vary by query, region, account and rollout. Orbit only preserves the site runtime (JavaScript, DOM storage, cookies and its own-domain allowlist).
-- Network filtering is domain-based and does not provide full Brave Shields / uBlock Origin parity. It cannot reliably remove every first-party ad, YouTube in-stream ad, cosmetic overlay, scriptlet or sponsored result.
-- The private-labelled tab is not a separately isolated WebView profile. Cookies and WebStorage are shared with normal tabs; do not treat it as a hardened private-browsing environment.
-- The safe-labelled tab is not a separate hardened profile or content-safety guarantee.
-- Tab restore persists URL/title/group metadata, not renderer state, form state or scroll position.
-- Voice recognition requires an installed Android speech-recognition provider. It may be unavailable offline or on some devices.
-- Dynamic colors require Android 12+; older Android versions use the bundled fallback palette.
-- Motion is spring-driven and avoids live WebView blur, but actual 60–120 fps performance depends on the device, WebView provider, page complexity and display refresh rate.
-- Clear browsing data is asynchronous for cookie removal; the UI confirms the action locally, while Android/WebView completes deletion.
-- Verify navigation, search suggestions, AI answer rendering, login/session persistence, cookie behavior, ad-blocker allowlisting, downloads, back handling, tab swipes and settings on physical devices including low-memory hardware.
+- Android System WebView is not a full Chrome distribution and does not support Chrome desktop extensions.
+- The private-labelled tab is not an isolated WebView profile; cookies and WebStorage are shared with normal tabs.
+- The safe-labelled tab is not a hardened profile or safety guarantee.
+- Voice search depends on the device's installed Android speech-recognition provider.
+- Dynamic Color requires Android 12+; older Android versions use fallback Material 3 colors.
+- Actual frame rate depends on the device, WebView provider, site complexity, and display refresh rate.
 
-## Build and release
+## CI and release
 
-- `.github/workflows/build-apk.yml` builds `app-debug.apk` on every push to `main` and uploads it as a 30-day GitHub Actions artifact.
-- `.github/workflows/android.yml` builds and verifies a signed release APK, then publishes it as a GitHub Release asset.
-- The release workflow caches the generated signing identity between builds. If the signing cache is lost, the release key can change and Android will reject an in-place update over an APK signed with the previous key. Keep the cache intact or configure a permanent signing key through repository secrets before distributing upgrades broadly.
+- Release workflow: `.github/workflows/release-apk.yml` runs on every push to `main`, assembles a signed APK, verifies its signature, uploads an Actions artifact, and publishes a versioned GitHub Release.
+- Debug workflow: `.github/workflows/build-apk.yml` runs on every push to `main` and uploads the debug APK as a 30-day artifact.
+- Toolchain: JDK 17, AGP 9.1.1, Gradle 9.3.1, Android API 37 preview, Kotlin 2.2.10.
+- Release version codes are set to `1000 + GITHUB_RUN_NUMBER` so they remain above the earlier prototype's version code.
+- If signing secrets are not configured, CI generates a keystore and stores it in GitHub Actions cache. GitHub caches are best-effort and may expire after inactivity. Configure a permanent keystore through repository secrets before broad distribution.
+- A successful build does not replace device testing for WebView compatibility, login/cookie behavior, media, downloads, ad filtering, tab lifecycle, accessibility, or memory usage.
