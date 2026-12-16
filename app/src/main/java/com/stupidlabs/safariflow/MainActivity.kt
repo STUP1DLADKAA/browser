@@ -72,6 +72,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 
+private const val GENERIC_COSMETIC_FILTER = """(function(){if(window.__orbitCosmetics)return;window.__orbitCosmetics=true;var css='[class*="ad-container"],[class*="ad-slot"],[id*="google_ads"],.adsbygoogle,.ad-banner,.sponsored-content{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);})();"""
+private const val YOUTUBE_COSMETIC_FILTER = """(function(){if(window.__orbitYoutubeCosmetics)return;window.__orbitYoutubeCosmetics=true;var css='ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,#player-ads,#masthead-ad,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-in-feed-ad-layout-renderer{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);var clean=function(){document.querySelectorAll('ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer').forEach(function(e){e.remove()})};new MutationObserver(clean).observe(document.documentElement,{childList:true,subtree:true});clean();})();"""
+
 private val Blue = Color(0xFF087FF5)
 private val Ink = Color(0xFF17202C)
 private val Muted = Color(0xFF7D8794)
@@ -252,6 +255,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
                                                 canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
                                                 progress = 100; persistTabs()
+                                                view?.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
                                                 view?.post {
                                                     runCatching {
                                                         if (view.width > 0 && view.height > 0) {
