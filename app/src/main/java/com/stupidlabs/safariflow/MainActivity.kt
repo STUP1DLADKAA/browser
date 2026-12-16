@@ -308,7 +308,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     val isHome = active()?.url == "about:blank" || active() == null
     MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset)) {
-        Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+        Box(Modifier.fillMaxSize().background(pageColor).imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 val tab = active()
                 AnimatedContent(
