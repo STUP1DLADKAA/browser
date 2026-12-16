@@ -247,9 +247,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                     targetState = tab == null || tab.url == "about:blank",
                     transitionSpec = {
                         (fadeIn(animationSpec = browserSoftSpring()) +
-                            slideInVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) { it / 24 }) togetherWith
+                            slideInVertically(animationSpec = browserSoftSpring()) { it / 24 }) togetherWith
                             (fadeOut(animationSpec = browserSoftSpring()) +
-                                slideOutVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) { -it / 32 })
+                                slideOutVertically(animationSpec = browserSoftSpring()) { -it / 32 })
                     },
                     label = "browser-page-transition"
                 ) { showStartPage ->
