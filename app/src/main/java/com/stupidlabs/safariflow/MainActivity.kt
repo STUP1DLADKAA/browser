@@ -90,17 +90,9 @@ import com.stupidlabs.safariflow.ui.browserMaterialSurface
 import com.stupidlabs.safariflow.ui.browserSoftSpring
 import com.stupidlabs.safariflow.ui.browserSpring
 
-private const val GENERIC_COSMETIC_FILTER = """(function(){if(window.__orbitCosmetics)return;window.__orbitCosmetics=true;var css='[class*="ad-container"],[class*="ad-slot"],[id*="google_ads"],.adsbygoogle,.ad-banner,.sponsored-content{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);})();"""
-private const val YOUTUBE_COSMETIC_FILTER = """(function(){if(window.__orbitYoutubeCosmetics)return;window.__orbitYoutubeCosmetics=true;var css='ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,#player-ads,#masthead-ad,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-in-feed-ad-layout-renderer{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);var clean=function(){document.querySelectorAll('ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer').forEach(function(e){e.remove()})};new MutationObserver(clean).observe(document.documentElement,{childList:true,subtree:true});clean();})();"""
-
 private val Blue = Color(0xFF315FA8)
 private val Ink = Color(0xFF17202C)
 private val Muted = Color(0xFF7D8794)
-
-private fun isBraveSearchHost(host: String): Boolean {
-    val normalized = host.lowercase().trimEnd('.')
-    return normalized == "brave.com" || normalized == "search.brave.com" || normalized.endsWith(".brave.com")
-}
 
 private fun displayAddress(url: String): String {
     if (url.isBlank() || url == "about:blank") return ""
@@ -112,7 +104,6 @@ private enum class TabKind { NORMAL, PRIVATE, SAFE }
 private data class ClosedTab(val url:String,val title:String,val group:String,val kind:String)
 private class BrowserTab(val id: Int, var url: String = "about:blank", var group:String="Unsorted", var kind:TabKind=TabKind.NORMAL) {
     var pinned by mutableStateOf(false)
-    var blockedRequests by mutableIntStateOf(0)
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
@@ -186,9 +177,6 @@ private fun BrowserApp(initialUrl: String? = null) {
     var lastClosed by remember { mutableStateOf<ClosedTab?>(null) }
     var gestureEnabled by remember { mutableStateOf(prefs.getBoolean("gestures",true)) }
     var gestureSensitivity by remember { mutableFloatStateOf(prefs.getFloat("gesture_sensitivity",65f)) }
-    var adBlock by remember { mutableStateOf(prefs.getBoolean("ad_block",true)) }
-    val adBlocker = remember { AdBlocker(context.applicationContext) }
-    var protectionStatus by remember { mutableStateOf("Loading protection lists…") }
     var updateStatus by remember { mutableStateOf("Check for updates") }
     var updateDownloadId by remember { mutableLongStateOf(prefs.getLong("update_download_id", -1L)) }
     var popupBlock by remember { mutableStateOf(prefs.getBoolean("popup_block",true)) }
@@ -204,7 +192,6 @@ private fun BrowserApp(initialUrl: String? = null) {
     var showAddShortcut by remember { mutableStateOf(false) }
     var shortcutInput by remember { mutableStateOf("") }
     var showPinActions by remember { mutableStateOf(false) }
-    var youtubeCosmetics by remember { mutableStateOf(prefs.getBoolean("youtube_cosmetics", true)) }
     var javascriptEnabled by remember { mutableStateOf(prefs.getBoolean("javascript_enabled", true)) }
     var cookiesEnabled by remember { mutableStateOf(prefs.getBoolean("cookies_enabled", true)) }
     var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "brave") ?: "brave") }
@@ -306,8 +293,6 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
         persistTabs()
     }
-    LaunchedEffect(Unit) { adBlocker.load(); protectionStatus = "Starting Brave native protection and updating filter lists" }
-    DisposableEffect(adBlocker) { onDispose { adBlocker.close() } }
     LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
@@ -414,18 +399,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 displayedTab.url = url ?: displayedTab.url; displayedTab.title = pageView.title ?: displayedTab.url; address = displayedTab.url
                                                 canBack = pageView.canGoBack(); canForward = pageView.canGoForward()
                                                 progress = 100; persistTabs()
-                                                val nativeCosmetics = adBlocker.cosmeticInjection(url ?: pageView.url.orEmpty())
-                                                val fallbackCosmetics = if (youtubeCosmetics && url?.contains("youtube.com", true) == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER
-                                                pageView.evaluateJavascript(nativeCosmetics ?: fallbackCosmetics, null)
-                                            }
-                                            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                                                val requestUrl = request?.url?.toString() ?: return null
-                                                val host = request.url.host.orEmpty()
-                                                if (adBlock && !isBraveSearchHost(host) && adBlocker.shouldBlockRequest(requestUrl, view?.url.orEmpty(), request.requestHeaders["Accept"], request.isForMainFrame)) {
-                                                    displayedTab.blockedRequests++
-                                                    return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
-                                                }
-                                                return null
                                             }
                                         }
                                         webChromeClient = object : WebChromeClient() {
@@ -452,10 +425,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                     updateStatus = "APK download started. Wait for it to finish, then install it here."
                                                 }
                                             }
-                                        }
-                                        setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                                            if (scrollY > oldScrollY) chromeHidden = true
-                                            else if (scrollY < oldScrollY) chromeHidden = false
                                         }
                                         displayedTab.web = this
                                         val restoredState = displayedTab.webState?.let { saved -> restoreState(saved) }
@@ -570,13 +539,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             active()?.web?.settings?.userAgentString = if (desktop)
                                                 WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64")
                                             else WebSettings.getDefaultUserAgent(context)
-                                            active()?.web?.reload()
-                                            showMenu = false
-                                        })
-                                    DropdownMenuItem(text = { Text("Brave Shields · ${active()?.blockedRequests ?: 0} blocked") },
-                                        leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = {
-                                            adBlock = !adBlock
-                                            prefs.edit().putBoolean("ad_block", adBlock).apply()
                                             active()?.web?.reload()
                                             showMenu = false
                                         })
@@ -829,16 +791,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }) { Icon(Icons.Default.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install downloaded update") }
                     }
                     1 -> Column(Modifier.fillMaxWidth()) {
-                        SettingRow("Brave ad and tracker blocker", adBlock) { enabled ->
-                            adBlock = enabled
-                            prefs.edit().putBoolean("ad_block", enabled).apply()
-                            active()?.web?.reload()
-                        }
-                        SettingRow("YouTube cosmetic filtering", youtubeCosmetics) { enabled ->
-                            youtubeCosmetics = enabled
-                            prefs.edit().putBoolean("youtube_cosmetics", enabled).apply()
-                            active()?.web?.reload()
-                        }
+                        Text("Page-level ad and tracker filtering is disabled to keep WebView lightweight and stable. Brave Search remains the default search engine.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                         SettingRow("JavaScript", javascriptEnabled) { enabled ->
                             javascriptEnabled = enabled
                             prefs.edit().putBoolean("javascript_enabled", enabled).apply()
@@ -852,20 +807,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                             tabs.forEach { it.web?.let { web -> CookieManager.getInstance().setAcceptThirdPartyCookies(web, enabled) } }
                             active()?.web?.reload()
                         }
-                        Text(if (adBlocker.nativeReady) "Brave native engine active" else "Native engine initializing; hosts fallback available",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-                        Text(protectionStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-                        Text("Network rules, cosmetic selectors and scriptlets are provided by Brave adblock-rust. YouTube ad delivery can still change independently of browser filters.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                        TextButton(onClick = {
-                            protectionStatus = "Updating filter lists…"
-                            adBlocker.refresh { ok -> (context as? Activity)?.runOnUiThread {
-                                protectionStatus = if (ok) "Filter lists updated" else "Update failed; cached rules retained"
-                            } }
-                        }) { Icon(Icons.Default.Refresh, null); Spacer(Modifier.width(8.dp)); Text("Update filter lists") }
                         OutlinedButton(onClick = { showClearDataConfirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                             Icon(Icons.Default.DeleteSweep, null); Spacer(Modifier.width(8.dp)); Text("Clear browsing data")
                         }
