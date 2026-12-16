@@ -17,6 +17,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.speech.RecognizerIntent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -33,6 +36,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -135,7 +140,23 @@ private fun BrowserApp(initialUrl: String? = null) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val navControlSize = if (screenWidthDp < 360) 36.dp else 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) address = spoken
+    }
+    fun launchVoiceSearch() {
+        val voiceIntent = android.content.Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to search")
+        }
+        runCatching { voiceLauncher.launch(voiceIntent) }.onFailure {
+            android.widget.Toast.makeText(context, "Voice input is unavailable", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     val addressFocusRequester = remember { FocusRequester() }
+    val addressInteractionSource = remember { MutableInteractionSource() }
+    val addressPressed by addressInteractionSource.collectIsPressedAsState()
+    val addressPressScale by animateFloatAsState(if (addressPressed) 0.98f else 1f, browserSpring(), label = "omnibox-press")
     val prefs = remember { context.getSharedPreferences("browser", 0) }
     val tabs = remember { mutableStateListOf<BrowserTab>() }
     val bookmarks = remember {
@@ -224,6 +245,18 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (t.kind != TabKind.PRIVATE && target !in history) { history.add(0,target); while(history.size>150) history.removeAt(history.lastIndex); prefs.edit().putStringSet("history",history.toSet()).apply() }
         t.web?.loadUrl(target); persistTabs()
     }
+    fun closeTab(item: BrowserTab) {
+        if (item.kind != TabKind.PRIVATE) {
+            val closed = ClosedTab(item.url, item.title, item.group, item.kind.name)
+            closedTabs.add(0, closed)
+            lastClosed = closed
+            showUndo = true
+        }
+        item.web?.destroy()
+        tabs.remove(item)
+        if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
+        persistTabs()
+    }
     LaunchedEffect(Unit) { adBlocker.load(); protectionStatus = "Maintained ad and tracker domain lists; automatic daily refresh" }
     LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
@@ -289,8 +322,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                     }
                     Row(
                         Modifier.weight(1f).height(addressHeight).clip(RoundedCornerShape(24.dp)).browserMaterialSurface(24.dp)
+                            .graphicsLayer { scaleX = addressPressScale; scaleY = addressPressScale }
                             .animateContentSize(browserSpring())
-                            .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
+                            .clickable(interactionSource = addressInteractionSource, indication = null) {
+                                editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: ""
+                            }
                             .padding(start=12.dp, end=4.dp),
                         verticalAlignment=Alignment.CenterVertically
                     ) {
@@ -321,8 +357,6 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         Text(tabs.size.toString(), color = inkColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
-                                    modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                             }
                             IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreVert,"More",tint=inkColor)}
                         }
@@ -350,7 +384,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                 ) { targetTabId ->
                     val displayedTab = tabs.firstOrNull { it.id == targetTabId }
                     if (displayedTab == null || displayedTab.url == "about:blank") {
-                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
+                        StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true }, onVoice = { launchVoiceSearch() })
                     } else {
                         key(displayedTab.id) {
                             AndroidView(
@@ -525,8 +559,26 @@ private fun BrowserApp(initialUrl: String? = null) {
                         filteredTabs.chunked(2).forEach { pair ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 pair.forEach { item ->
-                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).browserMaterialSurface(22.dp)
-                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(browserSpring())) {
+                                    val cardInteraction = remember(item.id) { MutableInteractionSource() }
+                                    val cardPressed by cardInteraction.collectIsPressedAsState()
+                                    val cardScale by animateFloatAsState(if (cardPressed) 0.97f else 1f, browserSpring(), label = "tab-card-press")
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).browserMaterialSurface(22.dp)
+                                            .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+                                            .clickable(interactionSource = cardInteraction, indication = null) { activeId = item.id; showTabs = false }
+                                            .pointerInput(item.id) {
+                                                var dragX = 0f
+                                                detectHorizontalDragGestures(
+                                                    onHorizontalDrag = { change, amount -> dragX += amount; change.consume() },
+                                                    onDragEnd = {
+                                                        if (kotlin.math.abs(dragX) > 88f * context.resources.displayMetrics.density) closeTab(item)
+                                                        dragX = 0f
+                                                    },
+                                                    onDragCancel = { dragX = 0f }
+                                                )
+                                            }
+                                            .animateContentSize(browserSpring())
+                                    ) {
                                         Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                                             .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
                                             val preview = item.preview
@@ -537,10 +589,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         }
                                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                            IconButton(onClick = {
-                                                if (item.kind != TabKind.PRIVATE) { val c = ClosedTab(item.url, item.title, item.group, item.kind.name); closedTabs.add(0, c); lastClosed = c; showUndo = true }
-                                                item.web?.destroy(); tabs.remove(item); if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id; persistTabs()
-                                            }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close", tint = Muted, modifier = Modifier.size(18.dp)) }
+                                            IconButton(onClick = { closeTab(item) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Close, "Close", tint = Muted, modifier = Modifier.size(18.dp)) }
                                         }
                                         Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Text(runCatching { java.net.URI(item.url).host ?: item.url }.getOrDefault(item.url), color = Muted, fontSize = 10.sp,
@@ -562,7 +611,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) { Text(item.title, color = inkColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(item.url, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             IconButton(onClick = { item.pinned = !item.pinned; persistTabs() }) { Icon(Icons.Default.PushPin, null, tint = if (item.pinned) Blue else Muted) }
-                            IconButton(onClick = { item.web?.destroy(); tabs.remove(item); if (tabs.isEmpty()) newTab() }) { Icon(Icons.Default.Close, null, tint = Muted) }
+                            IconButton(onClick = { closeTab(item) }) { Icon(Icons.Default.Close, null, tint = Muted) }
                         }
                     }
                     Spacer(Modifier.height(20.dp))
@@ -603,7 +652,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 inner()
                             } }
                         )
-                        if (address.isNotEmpty()) IconButton(onClick = { address = "" }) { Icon(Icons.Default.Close, "Clear") }
+                        if (address.isNotEmpty()) {
+                            IconButton(onClick = { address = "" }) { Icon(Icons.Default.Close, "Clear") }
+                        } else {
+                            IconButton(onClick = { launchVoiceSearch() }) { Icon(Icons.Default.Mic, "Voice search") }
+                        }
                         IconButton(onClick = { navigate(address) }) { Icon(Icons.Default.ArrowForward, "Search with Brave", tint = MaterialTheme.colorScheme.primary) }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -785,7 +838,7 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
 }
 
 @Composable
-private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (String) -> Unit, onOpen: (String) -> Unit, onAdd: () -> Unit, onVoice: () -> Unit) {
     val page = MaterialTheme.colorScheme.surfaceContainerLowest
     val surface = MaterialTheme.colorScheme.surfaceContainerLow
     val ink = if (darkMode) Color(0xFFF7F7F8) else Color(0xFF17181B)
@@ -813,7 +866,7 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
                 Spacer(Modifier.width(14.dp))
                 Text("Search Brave or type a URL", color = muted, fontSize = 15.sp,
                     modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Default.Mic, "Voice search", tint = muted, modifier = Modifier.size(21.dp))
+                IconButton(onClick = onVoice) { Icon(Icons.Default.Mic, "Voice search", tint = muted, modifier = Modifier.size(21.dp)) }
             }
             if (shortcuts.isNotEmpty()) {
                 Spacer(Modifier.height(if (compact) 28.dp else 38.dp))
