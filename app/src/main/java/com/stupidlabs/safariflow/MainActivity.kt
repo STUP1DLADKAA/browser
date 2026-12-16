@@ -18,6 +18,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -120,6 +125,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val navControlSize = if (screenWidthDp < 360) 36.dp else 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
+    val addressFocusRequester = remember { FocusRequester() }
     val prefs = remember { context.getSharedPreferences("browser", 0) }
     val tabs = remember { mutableStateListOf<BrowserTab>() }
     val bookmarks = remember {
@@ -171,6 +177,13 @@ private fun BrowserApp(initialUrl: String? = null) {
     val addressHeight by animateDpAsState(if (editing) 52.dp else chromeHeight, browserSpring(), label = "address-height")
     val chromeControlSize by animateDpAsState(if (chromeCompact) 36.dp else navControlSize, browserSpring(), label = "chrome-controls")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            addressFocusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
 
     fun active() = tabs.firstOrNull { it.id == activeId }
     fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name).put("pinned",it.pinned)) }; prefs.edit().putString("session",a.toString()).apply() }
@@ -370,7 +383,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         Spacer(Modifier.width(8.dp))
                         if(editing) {
                             BasicTextField(
-                                value=address, onValueChange={address=it}, modifier=Modifier.weight(1f),
+                                value=address, onValueChange={address=it}, modifier=Modifier.weight(1f).focusRequester(addressFocusRequester),
                                 singleLine=true, textStyle=TextStyle(color=inkColor,fontSize=13.sp),
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Go),
                                 keyboardActions=KeyboardActions(onGo={navigate(address)}),
@@ -384,14 +397,22 @@ private fun BrowserApp(initialUrl: String? = null) {
                             IconButton(onClick={if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, if (progress in 1..99) "Stop" else "Reload",tint=Muted,modifier=Modifier.size(18.dp))}
                         }
                     }
-                    Box {
-                        IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
-                            Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                    AnimatedVisibility(
+                        visible = !editing,
+                        enter = fadeIn(browserSoftSpring()) + expandHorizontally(animationSpec = browserSoftSpring()),
+                        exit = fadeOut(browserSoftSpring()) + shrinkHorizontally(animationSpec = browserSoftSpring())
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box {
+                                IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
+                                    Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                                }
+                                Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
+                                    modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
+                            }
+                            IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                         }
-                        Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
-                            modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                     }
-                    IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                 }
                 if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
