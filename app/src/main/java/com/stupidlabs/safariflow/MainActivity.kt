@@ -974,6 +974,7 @@ private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StartPage(
     shortcuts: List<String>,
