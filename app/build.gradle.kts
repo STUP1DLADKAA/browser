@@ -10,8 +10,8 @@ android {
         applicationId = "com.stupidlabs.safariflow"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 7
+        versionName = "0.6.${System.getenv("GITHUB_RUN_NUMBER") ?: "7"}"
     }
     signingConfigs {
         create("release") {
