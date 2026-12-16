@@ -39,6 +39,14 @@ class AdBlocker(private val context: Context) : AutoCloseable {
         executor.execute {
             val blocked = HashSet<String>(32_000)
             val exceptions = HashSet<String>(512)
+            val bundledHosts = File(context.filesDir, "filters_3.txt")
+            if (!bundledHosts.exists()) {
+                runCatching {
+                    context.assets.open("adblock/hosts.txt").use { input ->
+                        bundledHosts.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
             lists.indices.forEach { index ->
                 val file = File(context.filesDir, "filters_$index.txt")
                 if (file.exists()) parse(file, blocked, exceptions)
@@ -122,11 +130,11 @@ class AdBlocker(private val context: Context) : AutoCloseable {
         runCatching { candidate.serializeTo(cache) }
     }
 
-    fun shouldBlockRequest(url: String, sourceUrl: String, accept: String?): Boolean {
+    fun shouldBlockRequest(url: String, sourceUrl: String, accept: String?, isMainFrame: Boolean = false): Boolean {
         val parsed = Uri.parse(url)
         val native = engine
         if (native != null) {
-            val type = RequestTypeMapper.from(parsed, accept)
+            val type = if (isMainFrame) "document" else RequestTypeMapper.from(parsed, accept)
             val decision = native.checkNetworkRequest(url, sourceUrl, type)
             if (decision.matched) return true
             if (decision.exception) return false
