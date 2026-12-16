@@ -19,6 +19,7 @@ class AdBlocker(private val context: Context) : AutoCloseable {
     @Volatile private var blockedHosts: Set<String> = emptySet()
     @Volatile private var exceptionHosts: Set<String> = emptySet()
     @Volatile private var engine: AdblockEngine? = null
+    private val engineLock = Any()
     @Volatile var isReady: Boolean = false
         private set
     @Volatile var nativeReady: Boolean = false
@@ -61,6 +62,12 @@ class AdBlocker(private val context: Context) : AutoCloseable {
             blockedHosts = blocked
             exceptionHosts = exceptions
             lastUpdated = prefs.getLong("last_updated", 0L)
+            // Bundled rules are already usable. Avoid downloading and rebuilding
+            // several megabytes of rules during the first browser launch.
+            if (lastUpdated == 0L && bundledFilters.any { File(context.filesDir, "filters_${it.first}.txt").isFile }) {
+                lastUpdated = System.currentTimeMillis()
+                prefs.edit().putLong("last_updated", lastUpdated).apply()
+            }
             isReady = true
             installNativeEngine()
             if (System.currentTimeMillis() - lastUpdated > 24L * 60L * 60L * 1000L) refreshInternal()
@@ -129,22 +136,25 @@ class AdBlocker(private val context: Context) : AutoCloseable {
             val resources = context.assets.open("adblock/resources.json").bufferedReader().use { it.readText() }
             candidate.loadResources(resources)
         }
-        val previous = engine
-        engine = candidate
-        nativeReady = true
+        val previous = synchronized(engineLock) {
+            val old = engine
+            engine = candidate
+            nativeReady = true
+            old
+        }
         previous?.close()
-        val cache = File(context.cacheDir, "adblock-engine.bin")
-        runCatching { candidate.serializeTo(cache) }
     }
 
     fun shouldBlockRequest(url: String, sourceUrl: String, accept: String?, isMainFrame: Boolean = false): Boolean {
         val parsed = Uri.parse(url)
-        val native = engine
-        if (native != null) {
-            val type = if (isMainFrame) "document" else RequestTypeMapper.from(parsed, accept)
-            val decision = native.checkNetworkRequest(url, sourceUrl, type)
-            if (decision.matched) return true
-            if (decision.exception) return false
+        synchronized(engineLock) {
+            val native = engine
+            if (native != null) {
+                val type = if (isMainFrame) "document" else RequestTypeMapper.from(parsed, accept)
+                val decision = native.checkNetworkRequest(url, sourceUrl, type)
+                if (decision.matched) return true
+                if (decision.exception) return false
+            }
         }
         return shouldBlock(parsed.host.orEmpty())
     }
@@ -197,8 +207,12 @@ class AdBlocker(private val context: Context) : AutoCloseable {
 
     override fun close() {
         executor.shutdownNow()
-        engine?.close()
-        engine = null
-        nativeReady = false
+        val previous = synchronized(engineLock) {
+            val old = engine
+            engine = null
+            nativeReady = false
+            old
+        }
+        previous?.close()
     }
 }
