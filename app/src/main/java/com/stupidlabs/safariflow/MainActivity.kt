@@ -443,6 +443,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }
                     }
                 }
+            };
             if (progress in 1..99 && !fullscreen) LinearProgressIndicator(
                 progress = { animatedProgress },
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).zIndex(4f),
