@@ -13,16 +13,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.webkit.*
 import androidx.activity.ComponentActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,11 +77,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import com.stupidlabs.safariflow.ui.BrowserPalette
+import com.stupidlabs.safariflow.ui.browserGlassSurface
+import com.stupidlabs.safariflow.ui.browserSoftSpring
+import com.stupidlabs.safariflow.ui.browserSpring
 
 private const val GENERIC_COSMETIC_FILTER = """(function(){if(window.__orbitCosmetics)return;window.__orbitCosmetics=true;var css='[class*="ad-container"],[class*="ad-slot"],[id*="google_ads"],.adsbygoogle,.ad-banner,.sponsored-content{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);})();"""
 private const val YOUTUBE_COSMETIC_FILTER = """(function(){if(window.__orbitYoutubeCosmetics)return;window.__orbitYoutubeCosmetics=true;var css='ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,#player-ads,#masthead-ad,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-in-feed-ad-layout-renderer{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);var clean=function(){document.querySelectorAll('ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer').forEach(function(e){e.remove()})};new MutationObserver(clean).observe(document.documentElement,{childList:true,subtree:true});clean();})();"""
 
-private val Blue = Color(0xFF087FF5)
+private val Blue = BrowserPalette.accent
 private val Ink = Color(0xFF17202C)
 private val Muted = Color(0xFF7D8794)
 private val Page = Color(0xFFF4F5F7)
@@ -94,10 +105,14 @@ class MainActivity : ComponentActivity() {
         val savedDark = getSharedPreferences("browser", 0).getBoolean("dark_mode", false)
         setTheme(if (savedDark) R.style.OrbitThemeDark else R.style.OrbitThemeLight)
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(245,245,247)
-        window.navigationBarColor = android.graphics.Color.rgb(245,245,247)
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !savedDark
+            isAppearanceLightNavigationBars = !savedDark
+        }
         if (Build.VERSION.SDK_INT >= 30) display?.supportedModes?.maxByOrNull { it.refreshRate }?.let { mode -> window.attributes = window.attributes.apply { preferredDisplayModeId = mode.modeId } }
         setContent { BrowserApp(intent?.dataString) }
     }
@@ -110,6 +125,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val navControlSize = if (screenWidthDp < 360) 36.dp else 42.dp
     val keyboard = LocalSoftwareKeyboardController.current
+    val addressFocusRequester = remember { FocusRequester() }
     val prefs = remember { context.getSharedPreferences("browser", 0) }
     val tabs = remember { mutableStateListOf<BrowserTab>() }
     val bookmarks = remember {
@@ -156,6 +172,18 @@ private fun BrowserApp(initialUrl: String? = null) {
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
+    var chromeCompact by remember { mutableStateOf(false) }
+    val chromeHeight by animateDpAsState(if (chromeCompact) 38.dp else 46.dp, browserSpring(), label = "chrome-height")
+    val addressHeight by animateDpAsState(if (editing) 52.dp else chromeHeight, browserSpring(), label = "address-height")
+    val chromeControlSize by animateDpAsState(if (chromeCompact) 36.dp else navControlSize, browserSpring(), label = "chrome-controls")
+    val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            addressFocusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
 
     fun active() = tabs.firstOrNull { it.id == activeId }
     fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name).put("pinned",it.pinned)) }; prefs.edit().putString("session",a.toString()).apply() }
@@ -187,40 +215,49 @@ private fun BrowserApp(initialUrl: String? = null) {
         canBack = t?.web?.canGoBack() == true
         canForward = t?.web?.canGoForward() == true
     }
-    BackHandler(enabled = fullscreen || canBack) { if(fullscreen) fullscreen=false else active()?.web?.goBack() }
+    BackHandler(enabled = editing || fullscreen || canBack) {
+        if (editing) { editing = false; keyboard?.hide() }
+        else if (fullscreen) fullscreen = false
+        else active()?.web?.goBack()
+    }
 
     val pageColor = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
     val surfaceColor = if (darkMode) Color(0xFF202126) else Color.White
     val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
         val window = (context as? Activity)?.window
-        val systemBar = if(darkMode) android.graphics.Color.rgb(17,18,22) else android.graphics.Color.rgb(245,245,247)
-        window?.statusBarColor = systemBar
-        window?.navigationBarColor = systemBar
-        window?.decorView?.systemUiVisibility = if(darkMode) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window?.let { hostWindow ->
+            hostWindow.statusBarColor = android.graphics.Color.TRANSPARENT
+            hostWindow.navigationBarColor = android.graphics.Color.TRANSPARENT
+            WindowInsetsControllerCompat(hostWindow, hostWindow.decorView).apply {
+                isAppearanceLightStatusBars = !darkMode
+                isAppearanceLightNavigationBars = !darkMode
+            }
+        }
     }
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().background(pageColor)) {
+        Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
             if (!fullscreen && progress in 1..99) LinearProgressIndicator(
-                progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
+                progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val tab = active()
                 AnimatedContent(
-                    targetState = tab == null || tab.url == "about:blank",
+                    targetState = tab?.id ?: -1,
                     transitionSpec = {
-                        (fadeIn(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) +
-                            slideInVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.88f)) { it / 24 }) togetherWith
-                            (fadeOut(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) +
-                                slideOutVertically(animationSpec = spring(stiffness = 420f, dampingRatio = 0.92f)) { -it / 32 })
+                        (fadeIn(animationSpec = browserSoftSpring()) +
+                            slideInVertically(animationSpec = browserSoftSpring()) { it / 24 }) togetherWith
+                            (fadeOut(animationSpec = browserSoftSpring()) +
+                                slideOutVertically(animationSpec = browserSoftSpring()) { -it / 32 })
                     },
                     label = "browser-page-transition"
-                ) { showStartPage ->
-                    if (showStartPage || tab == null) {
+                ) { targetTabId ->
+                    val displayedTab = tabs.firstOrNull { it.id == targetTabId }
+                    if (displayedTab == null || displayedTab.url == "about:blank") {
                         StartPage(shortcuts = shortcuts, darkMode = darkMode, onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { showAddShortcut = true })
                     } else {
-                        key(tab.id) {
+                        key(displayedTab.id) {
                             AndroidView(
                                 modifier = Modifier.fillMaxSize(),
                                 factory = { ctx ->
@@ -248,11 +285,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                                tab.url = url ?: tab.url; address = tab.url; progress = 5
+                                                chromeCompact = false
+                                                displayedTab.url = url ?: displayedTab.url; address = displayedTab.url; progress = 5
                                             }
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 val pageView = view ?: return
-                                                tab.url = url ?: tab.url; tab.title = pageView.title ?: tab.url; address = tab.url
+                                                displayedTab.url = url ?: displayedTab.url; displayedTab.title = pageView.title ?: displayedTab.url; address = displayedTab.url
                                                 canBack = pageView.canGoBack(); canForward = pageView.canGoForward()
                                                 progress = 100; persistTabs()
                                                 pageView.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
@@ -263,7 +301,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                             val canvas = Canvas(thumb)
                                                             canvas.scale(360f / pageView.width, 240f / pageView.height)
                                                             pageView.draw(canvas)
-                                                            tab.preview = thumb
+                                                            displayedTab.preview = thumb
                                                         }
                                                     }
                                                 }
@@ -276,9 +314,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         }
                                         webChromeClient = object : WebChromeClient() {
                                             override fun onProgressChanged(view: WebView?, value: Int) {
-                                                tab.progress = value; progress = value
+                                                displayedTab.progress = value; progress = value
                                             }
-                                            override fun onReceivedTitle(view: WebView?, title: String?) { tab.title = title ?: "Website" }
+                                            override fun onReceivedTitle(view: WebView?, title: String?) { displayedTab.title = title ?: "Website" }
                                         }
                                         setDownloadListener { url, ua, disposition, mime, _ ->
                                             val filename = URLUtil.guessFileName(url, disposition, mime)
@@ -299,8 +337,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 }
                                             }
                                         }
-                                        tab.web = this
-                                        loadUrl(tab.url)
+                                        setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                                            if (scrollY > oldScrollY + 4) chromeCompact = true
+                                            else if (scrollY < oldScrollY - 4) chromeCompact = false
+                                        }
+                                        displayedTab.web = this
+                                        loadUrl(displayedTab.url)
                                     }
                                 }
                             )
@@ -310,7 +352,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
             if (!fullscreen) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 8.dp)
+                    Modifier.fillMaxWidth().animateContentSize(browserSpring()).padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = if (chromeCompact) 4.dp else 8.dp)
                         .pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) {
                             if (gestureEnabled) {
                                 var dx=0f; var dy=0f
@@ -331,12 +373,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }.padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(navControlSize)) {
+                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(chromeControlSize)) {
                         Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
                     Row(
-                        Modifier.weight(1f).height(44.dp).shadow(7.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(surfaceColor)
-                            .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(24.dp))
+                        Modifier.weight(1f).height(addressHeight).clip(RoundedCornerShape(24.dp)).browserGlassSurface(darkMode, 24.dp)
+                            .animateContentSize(browserSpring())
                             .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
                             .padding(start=12.dp, end=4.dp),
                         verticalAlignment=Alignment.CenterVertically
@@ -346,7 +388,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         Spacer(Modifier.width(8.dp))
                         if(editing) {
                             BasicTextField(
-                                value=address, onValueChange={address=it}, modifier=Modifier.weight(1f),
+                                value=address, onValueChange={address=it}, modifier=Modifier.weight(1f).focusRequester(addressFocusRequester),
                                 singleLine=true, textStyle=TextStyle(color=inkColor,fontSize=13.sp),
                                 keyboardOptions=KeyboardOptions(imeAction=ImeAction.Go),
                                 keyboardActions=KeyboardActions(onGo={navigate(address)}),
@@ -357,17 +399,25 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Text(if (address.startsWith("https://www.google.com/search")) "Search results" else address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
                                 color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
                                 overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                            IconButton(onClick={active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Refresh,"Reload",tint=Muted,modifier=Modifier.size(18.dp))}
+                            IconButton(onClick={if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, if (progress in 1..99) "Stop" else "Reload",tint=Muted,modifier=Modifier.size(18.dp))}
                         }
                     }
-                    Box {
-                        IconButton(onClick={showTabs=true},modifier=Modifier.size(navControlSize)) {
-                            Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                    AnimatedVisibility(
+                        visible = !editing,
+                        enter = fadeIn(browserSoftSpring()) + expandHorizontally(animationSpec = browserSoftSpring()),
+                        exit = fadeOut(browserSoftSpring()) + shrinkHorizontally(animationSpec = browserSoftSpring())
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box {
+                                IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
+                                    Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                                }
+                                Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
+                                    modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
+                            }
+                            IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                         }
-                        Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
-                            modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                     }
-                    IconButton(onClick={showMenu=true},modifier=Modifier.size(navControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                 }
                 if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
@@ -454,9 +504,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                         filteredTabs.chunked(2).forEach { pair ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 pair.forEach { item ->
-                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(surfaceColor)
-                                        .border(1.dp, if (darkMode) Color(0xFF34353B) else Color(0xFFE2E5ED), RoundedCornerShape(22.dp))
-                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(spring(stiffness = 420f, dampingRatio = 0.86f))) {
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).browserGlassSurface(darkMode, 22.dp)
+                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(browserSpring())) {
                                         Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                                             .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
                                             val preview = item.preview
@@ -568,7 +617,7 @@ private fun SettingRow(label:String,checked:Boolean,onChange:(Boolean)->Unit){Ro
 
 @Composable
 private fun BrowserAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    val scale by animateFloatAsState(if(enabled) 1f else 0.94f, animationSpec = spring(stiffness = 620f, dampingRatio = 0.72f), label = "action-scale")
+    val scale by animateFloatAsState(if(enabled) 1f else 0.94f, animationSpec = browserSpring(), label = "action-scale")
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
         Icon(icon, label, tint = if (enabled) Blue else Color(0xFFBBC2CB))
     }
@@ -594,9 +643,8 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
                 color = ink, letterSpacing = (-2).sp)
             Spacer(Modifier.height(if (compact) 30.dp else 42.dp))
             Row(
-                Modifier.fillMaxWidth().height(64.dp).shadow(3.dp, RoundedCornerShape(34.dp))
-                    .clip(RoundedCornerShape(34.dp)).background(surface)
-                    .border(1.dp, edge, RoundedCornerShape(34.dp))
+                Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(34.dp))
+                    .browserGlassSurface(darkMode, 34.dp)
                     .clickable { onSearch("") }.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
