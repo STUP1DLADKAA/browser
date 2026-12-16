@@ -82,4 +82,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
-          files: Orbit-Browser-v0.5.0-build-${{ github.run_number }}.apk
+          files: Orbit-Browser-v0.6.0-build-${{ github.run_number }}.apk
