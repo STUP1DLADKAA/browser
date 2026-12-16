@@ -7,8 +7,9 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * Lightweight EasyList/EasyPrivacy network-domain filter for WebView.
- * It intentionally supports host rules only; it is not a full ABP cosmetic engine.
+ * Network-level domain filtering using EasyList, EasyPrivacy and a hosts-format tracker list.
+ * WebView does not expose a full browser extension/filtering engine, so cosmetic rules and
+ * scriptlets are handled separately and only partially.
  */
 class AdBlocker(private val context: Context) {
     @Volatile private var blockedHosts: Set<String> = emptySet()
@@ -22,14 +23,15 @@ class AdBlocker(private val context: Context) {
     private val prefs = context.getSharedPreferences("orbit_protection", Context.MODE_PRIVATE)
     private val lists = listOf(
         "https://easylist.to/easylist/easylist.txt",
-        "https://easylist.to/easylist/easyprivacy.txt"
+        "https://easylist.to/easylist/easyprivacy.txt",
+        "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
     )
 
     fun load() {
         executor.execute {
-            val blocked = HashSet<String>(24_000)
+            val blocked = HashSet<String>(32_000)
             val exceptions = HashSet<String>(512)
-            lists.forEachIndexed { index, url ->
+            lists.forEachIndexed { index, _ ->
                 val file = File(context.filesDir, "filters_$index.txt")
                 if (file.exists()) parse(file, blocked, exceptions)
             }
@@ -44,20 +46,23 @@ class AdBlocker(private val context: Context) {
     fun refresh(onComplete: ((Boolean) -> Unit)? = null) {
         executor.execute {
             var success = true
-            val blocked = HashSet<String>(24_000)
+            val blocked = HashSet<String>(32_000)
             val exceptions = HashSet<String>(512)
             lists.forEachIndexed { index, url ->
                 val file = File(context.filesDir, "filters_$index.txt")
                 val downloaded = runCatching {
                     val connection = URL(url).openConnection() as HttpURLConnection
                     connection.connectTimeout = 12_000
-                    connection.readTimeout = 18_000
-                    connection.setRequestProperty("User-Agent", "OrbitBrowser/0.5")
+                    connection.readTimeout = 25_000
+                    connection.setRequestProperty("User-Agent", "OrbitBrowser/0.6")
                     try {
+                        val temp = File(context.filesDir, "filters_$index.tmp")
                         connection.inputStream.bufferedReader().use { reader ->
-                            val temp = File(context.filesDir, "filters_$index.tmp")
                             temp.bufferedWriter().use { writer -> reader.copyTo(writer) }
-                            temp.renameTo(file)
+                        }
+                        if (!temp.renameTo(file)) {
+                            temp.copyTo(file, overwrite = true)
+                            temp.delete()
                         }
                     } finally { connection.disconnect() }
                 }.isSuccess
@@ -88,17 +93,20 @@ class AdBlocker(private val context: Context) {
     }
 
     private fun parse(file: File, blocked: MutableSet<String>, exceptions: MutableSet<String>) {
-        val domainRule = Regex("^\\|\\|([a-z0-9.-]+)\\^")
         file.useLines { lines ->
             lines.forEach { raw ->
                 val line = raw.trim()
-                if (line.isEmpty() || line.startsWith("!") || line.startsWith("[") ||
-                    line.contains("*") && !line.startsWith("||")) return@forEach
+                if (line.isEmpty() || line.startsWith("!") || line.startsWith("[") || line.startsWith("#")) return@forEach
                 val exception = line.startsWith("@@")
-                val candidate = if (exception) line.removePrefix("@@") else line
-                val match = domainRule.find(candidate) ?: return@forEach
-                val host = match.groupValues[1].lowercase().trim('.')
-                if (host.contains('.') && host.length <= 253) {
+                val rule = if (exception) line.removePrefix("@@") else line
+                val host = when {
+                    rule.startsWith("||") -> rule.removePrefix("||").substringBefore('^').substringBefore('/').substringBefore('$')
+                    line.startsWith("0.0.0.0 ") || line.startsWith("127.0.0.1 ") ->
+                        line.split(Regex("\\s+")).getOrNull(1)
+                    else -> null
+                }?.lowercase()?.trim('.')
+                if (host != null && host.contains('.') && host.length <= 253 &&
+                    host != "localhost" && !host.endsWith(".local") && host.none { it == '*' || it == ' ' }) {
                     if (exception) exceptions.add(host) else blocked.add(host)
                 }
             }
