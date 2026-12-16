@@ -251,17 +251,18 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 tab.url = url ?: tab.url; address = tab.url; progress = 5
                                             }
                                             override fun onPageFinished(view: WebView?, url: String?) {
-                                                tab.url = url ?: tab.url; tab.title = view?.title ?: tab.url; address = tab.url
-                                                canBack = view?.canGoBack() == true; canForward = view?.canGoForward() == true
+                                                val pageView = view ?: return
+                                                tab.url = url ?: tab.url; tab.title = pageView.title ?: tab.url; address = tab.url
+                                                canBack = pageView.canGoBack(); canForward = pageView.canGoForward()
                                                 progress = 100; persistTabs()
-                                                view?.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
-                                                view?.post {
+                                                pageView.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
+                                                pageView.post {
                                                     runCatching {
-                                                        if (view.width > 0 && view.height > 0) {
+                                                        if (pageView.width > 0 && pageView.height > 0) {
                                                             val thumb = Bitmap.createBitmap(360, 240, Bitmap.Config.RGB_565)
                                                             val canvas = Canvas(thumb)
-                                                            canvas.scale(360f / view.width, 240f / view.height)
-                                                            view.draw(canvas)
+                                                            canvas.scale(360f / pageView.width, 240f / pageView.height)
+                                                            pageView.draw(canvas)
                                                             tab.preview = thumb
                                                         }
                                                     }
