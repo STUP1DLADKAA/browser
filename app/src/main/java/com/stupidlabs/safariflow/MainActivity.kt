@@ -163,6 +163,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val chromeHeight by animateDpAsState(if (chromeCompact) 38.dp else 46.dp, browserSpring(), label = "chrome-height")
     val addressHeight by animateDpAsState(if (editing) 52.dp else chromeHeight, browserSpring(), label = "address-height")
     val chromeControlSize by animateDpAsState(if (chromeCompact) 36.dp else navControlSize, browserSpring(), label = "chrome-controls")
+    val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     fun active() = tabs.firstOrNull { it.id == activeId }
     fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name).put("pinned",it.pinned)) }; prefs.edit().putString("session",a.toString()).apply() }
@@ -209,7 +210,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF80B7FF), background = pageColor, surface = surfaceColor, onSurface = inkColor) else lightColorScheme(primary = Blue, background = pageColor, surface = surfaceColor, onSurface = inkColor)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().background(pageColor)) {
             if (!fullscreen && progress in 1..99) LinearProgressIndicator(
-                progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(2.dp),
+                progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = Blue, trackColor = Color.Transparent
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
