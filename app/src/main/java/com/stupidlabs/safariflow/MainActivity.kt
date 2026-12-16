@@ -2,6 +2,7 @@ package com.stupidlabs.safariflow
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.os.Build
 import android.view.ViewGroup
@@ -52,6 +53,10 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -78,6 +83,7 @@ private class BrowserTab(val id: Int, var url: String = "about:blank", var group
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
+    var preview by mutableStateOf<Bitmap?>(null)
 }
 
 class MainActivity : ComponentActivity() {
@@ -111,6 +117,8 @@ private fun BrowserApp(initialUrl: String? = null) {
     var address by remember { mutableStateOf("") }
     var editing by remember { mutableStateOf(false) }
     var showTabs by remember { mutableStateOf(false) }
+    var tabSearch by remember { mutableStateOf("") }
+    var tabGridView by remember { mutableStateOf(true) }
     var showMenu by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -160,7 +168,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         val target = when {
             q.startsWith("https://") || q.startsWith("http://") -> q
             q.contains(".") && !q.contains(" ") -> "https://$q"
-            else -> "https://search.brave.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+            else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
@@ -330,7 +338,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                             )
                             IconButton(onClick={navigate(address)}, modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowForward,"Go",tint=Blue)}
                         } else {
-                            Text(if (address.startsWith("https://search.brave.com/search")) "Search results" else address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
+                            Text(if (address.startsWith("https://www.google.com/search")) "Search results" else address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
                                 color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
                                 overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
                             IconButton(onClick={active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Refresh,"Reload",tint=Muted,modifier=Modifier.size(18.dp))}
