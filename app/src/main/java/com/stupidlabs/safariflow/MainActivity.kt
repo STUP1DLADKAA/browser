@@ -67,6 +67,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +112,7 @@ private enum class TabKind { NORMAL, PRIVATE, SAFE }
 private data class ClosedTab(val url:String,val title:String,val group:String,val kind:String)
 private class BrowserTab(val id: Int, var url: String = "about:blank", var group:String="Unsorted", var kind:TabKind=TabKind.NORMAL) {
     var pinned by mutableStateOf(false)
+    var blockedRequests by mutableIntStateOf(0)
     var title by mutableStateOf("Start Page")
     var progress by mutableIntStateOf(0)
     var web: WebView? = null
@@ -198,23 +202,29 @@ private fun BrowserApp(initialUrl: String? = null) {
     var showReadingList by remember { mutableStateOf(false) }
     var showAddShortcut by remember { mutableStateOf(false) }
     var shortcutInput by remember { mutableStateOf("") }
+    var showPinActions by remember { mutableStateOf(false) }
+    var youtubeCosmetics by remember { mutableStateOf(prefs.getBoolean("youtube_cosmetics", true)) }
+    var javascriptEnabled by remember { mutableStateOf(prefs.getBoolean("javascript_enabled", true)) }
+    var cookiesEnabled by remember { mutableStateOf(prefs.getBoolean("cookies_enabled", true)) }
+    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "brave") ?: "brave") }
+    var customSearchUrl by remember { mutableStateOf(prefs.getString("custom_search_url", "https://search.brave.com/search?q={query}") ?: "https://search.brave.com/search?q={query}") }
+    var shortcutColumns by remember { mutableIntStateOf(prefs.getInt("shortcut_columns", 4)) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark_mode", false)) "dark" else "system") ?: "system") }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val darkMode = when (themeMode) {
         "light" -> false
-        "dark" -> true
+        "dark", "amoled" -> true
         else -> systemDark
     }
-    val shortcuts = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("shortcuts", setOf("https://google.com","https://youtube.com","https://wikipedia.org")) ?: emptySet()) } }
+    val shortcuts = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("shortcuts", emptySet()) ?: emptySet()) } }
     val readingList = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("reading_list", emptySet()) ?: emptySet()) } }
     val history = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("history", emptySet()) ?: emptySet()) } }
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
-    var chromeCompact by remember { mutableStateOf(false) }
-    val chromeHeight by animateDpAsState(if (chromeCompact) 38.dp else 46.dp, browserSpring(), label = "chrome-height")
-    val addressHeight by animateDpAsState(if (editing) 52.dp else chromeHeight, browserSpring(), label = "address-height")
-    val chromeControlSize by animateDpAsState(if (chromeCompact) 36.dp else navControlSize, browserSpring(), label = "chrome-controls")
+    var chromeHidden by remember { mutableStateOf(false) }
+    var chromeHeightPx by remember { mutableIntStateOf(0) }
+    val chromeTranslation by animateFloatAsState(if (chromeHidden) -chromeHeightPx.toFloat() else 0f, browserSoftSpring(), label = "chrome-scroll-away")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     LaunchedEffect(editing) {
@@ -235,10 +245,14 @@ private fun BrowserApp(initialUrl: String? = null) {
     fun navigate(input: String) {
         val q = input.trim()
         if (q.isEmpty()) return
+        val encoded = java.net.URLEncoder.encode(q, "UTF-8")
         val target = when {
             q.startsWith("https://") || q.startsWith("http://") -> q
             q.contains(".") && !q.contains(" ") -> "https://$q"
-            else -> "https://search.brave.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8")
+            searchEngine == "duckduckgo" -> "https://duckduckgo.com/?q=$encoded"
+            searchEngine == "startpage" -> "https://www.startpage.com/sp/search?query=$encoded"
+            searchEngine == "custom" -> customSearchUrl.replace("{query}", encoded)
+            else -> "https://search.brave.com/search?q=$encoded"
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
@@ -257,7 +271,8 @@ private fun BrowserApp(initialUrl: String? = null) {
         if (tabs.isEmpty()) newTab() else if (activeId == item.id) activeId = tabs.last().id
         persistTabs()
     }
-    LaunchedEffect(Unit) { adBlocker.load(); protectionStatus = "Maintained ad and tracker domain lists; automatic daily refresh" }
+    LaunchedEffect(Unit) { adBlocker.load(); protectionStatus = "Starting Brave native protection and updating filter lists" }
+    DisposableEffect(adBlocker) { onDispose { adBlocker.close() } }
     LaunchedEffect(Unit) { if(!initialUrl.isNullOrBlank()) newTab(TabKind.NORMAL,initialUrl) else { val a=runCatching{JSONArray(prefs.getString("session","[]"))}.getOrNull(); if(a!=null) for(i in 0 until minOf(a.length(),12)){val o=a.optJSONObject(i)?:continue;val k=runCatching{TabKind.valueOf(o.optString("kind","NORMAL"))}.getOrDefault(TabKind.NORMAL);val t=BrowserTab(nextId++,o.optString("url","about:blank"),o.optString("group","Unsorted"),k);t.title=o.optString("title","Restored tab");t.pinned=o.optBoolean("pinned",false);tabs.add(t)};if(tabs.isNotEmpty())activeId=tabs.first().id else newTab() } }
     LaunchedEffect(activeId) {
         val t = active()
@@ -272,7 +287,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         else active()?.web?.goBack()
     }
 
-    val pageColor = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
+    val pageColor = if (themeMode == "amoled") Color.Black else if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
     val surfaceColor = if (darkMode) Color(0xFF202126) else Color.White
     val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
@@ -286,91 +301,10 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
         }
     }
-    MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic")) {
+    val isHome = active()?.url == "about:blank" || active() == null
+    MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled")) {
         Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-            if (!fullscreen) {
-                if (progress in 1..99) LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(3.dp).clip(RoundedCornerShape(3.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                )
-                Row(
-                    Modifier.fillMaxWidth().animateContentSize(browserSpring()).padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = if (chromeCompact) 4.dp else 8.dp)
-                        .pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) {
-                            if (gestureEnabled) {
-                                var dx=0f; var dy=0f
-                                detectDragGestures(onDrag={ change,delta -> dx+=delta.x; dy+=delta.y; change.consume() },onDragEnd={
-                                    val threshold=gestureSensitivity*density
-                                    if(kotlin.math.abs(dx)>threshold && tabs.size>1){
-                                        val i=tabs.indexOfFirst{it.id==activeId}; val n=(i+if(dx<0)1 else -1).coerceIn(0,tabs.lastIndex); activeId=tabs[n].id
-                                    } else if(dy < -threshold){
-                                        val t=active()
-                                        if(t!=null){
-                                            if(t.kind!=TabKind.PRIVATE){val closed=ClosedTab(t.url,t.title,t.group,t.kind.name);closedTabs.add(0,closed);lastClosed=closed;showUndo=true}
-                                            t.web?.destroy(); tabs.remove(t); if(tabs.isEmpty())newTab() else activeId=tabs.last().id; newTab()
-                                        }
-                                    }
-                                    dx=0f; dy=0f
-                                })
-                            }
-                        }.padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(chromeControlSize)) {
-                        Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
-                    }
-                    Row(
-                        Modifier.weight(1f).height(addressHeight).clip(RoundedCornerShape(24.dp)).browserMaterialSurface(24.dp)
-                            .graphicsLayer { scaleX = addressPressScale; scaleY = addressPressScale }
-                            .animateContentSize(browserSpring())
-                            .clickable(interactionSource = addressInteractionSource, indication = null) {
-                                editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: ""
-                            }
-                            .padding(start=12.dp, end=4.dp),
-                        verticalAlignment=Alignment.CenterVertically
-                    ) {
-                        Icon(if(editing || address.isBlank()) Icons.Default.Search else if(address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Language,
-                            null, tint=Muted, modifier=Modifier.size(17.dp))
-                        Spacer(Modifier.width(8.dp))
-                        if(editing) {
-                            Text(address.ifBlank { "Search or type a URL" }, color=if(address.isBlank()) Muted else inkColor,
-                                fontSize=13.sp, maxLines=1, overflow=TextOverflow.Ellipsis, modifier=Modifier.weight(1f))
-                            IconButton(onClick={navigate(address)}, modifier=Modifier.size(36.dp)){Icon(Icons.Default.ArrowForward,"Go",tint=Blue)}
-                        } else {
-                            Text(if (address.startsWith("https://search.brave.com/search")) "search.brave.com" else displayAddress(address).ifBlank{"Search or website"},
-                                color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
-                                overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                            IconButton(onClick={if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, if (progress in 1..99) "Stop" else "Reload",tint=Muted,modifier=Modifier.size(18.dp))}
-                        }
-                    }
-                    AnimatedVisibility(
-                        visible = !editing,
-                        enter = fadeIn(browserSoftSpring()) + expandHorizontally(animationSpec = browserSoftSpring()),
-                        exit = fadeOut(browserSoftSpring()) + shrinkHorizontally(animationSpec = browserSoftSpring())
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box {
-                                IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
-                                    Box(Modifier.size(22.dp).border(1.5.dp, inkColor, RoundedCornerShape(5.dp)),
-                                        contentAlignment = Alignment.Center) {
-                                        Text(tabs.size.toString(), color = inkColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
-                            IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreVert,"More",tint=inkColor)}
-                        }
-                    }
-                }
-                if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
-                    BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
-                    BrowserAction(Icons.Default.Share,"Share",address.isNotBlank()){val i=android.content.Intent(android.content.Intent.ACTION_SEND).apply{type="text/plain";putExtra(android.content.Intent.EXTRA_TEXT,address)};context.startActivity(android.content.Intent.createChooser(i,"Share page"))}
-                    BrowserAction(Icons.Default.BookmarkBorder,"Bookmark",address.isNotBlank()){if(address.isNotBlank()&&address !in bookmarks){bookmarks.add(address);prefs.edit().putStringSet("bookmarks",bookmarks.toSet()).apply()}}
-                    BrowserAction(Icons.Default.FindInPage,"Find",address.isNotBlank()){showFind=true}
-                    BrowserAction(Icons.Default.Tune,"Controls",true){showSettings=true}
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize()) {
                 val tab = active()
                 AnimatedContent(
                     targetState = tab?.id ?: -1,
@@ -392,9 +326,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 factory = { ctx ->
                                     WebView(ctx).apply {
                                         layoutParams = ViewGroup.LayoutParams(-1, -1)
-                                        settings.javaScriptEnabled = true
-                                        CookieManager.getInstance().setAcceptCookie(true)
-                                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                        settings.javaScriptEnabled = javascriptEnabled
+                                        CookieManager.getInstance().setAcceptCookie(cookiesEnabled)
+                                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, cookiesEnabled)
                                         settings.javaScriptCanOpenWindowsAutomatically = !popupBlock
                                         settings.setSupportMultipleWindows(!popupBlock)
                                         settings.domStorageEnabled = true
@@ -416,7 +350,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                                chromeCompact = false
+                                                chromeHidden = false
                                                 displayedTab.url = url ?: displayedTab.url; address = displayedTab.url; progress = 5
                                             }
                                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -424,7 +358,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 displayedTab.url = url ?: displayedTab.url; displayedTab.title = pageView.title ?: displayedTab.url; address = displayedTab.url
                                                 canBack = pageView.canGoBack(); canForward = pageView.canGoForward()
                                                 progress = 100; persistTabs()
-                                                pageView.evaluateJavascript(if (url?.contains("youtube.com") == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER, null)
+                                                val nativeCosmetics = adBlocker.cosmeticInjection(url ?: pageView.url.orEmpty())
+                                                val fallbackCosmetics = if (youtubeCosmetics && url?.contains("youtube.com", true) == true) YOUTUBE_COSMETIC_FILTER else GENERIC_COSMETIC_FILTER
+                                                pageView.evaluateJavascript(nativeCosmetics ?: fallbackCosmetics, null)
                                                 pageView.post {
                                                     runCatching {
                                                         if (pageView.width > 0 && pageView.height > 0) {
@@ -438,8 +374,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 }
                                             }
                                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                                                val host = request?.url?.host ?: return null
-                                                if (adBlock && !isBraveSearchHost(host) && adBlocker.shouldBlock(host)) return WebResourceResponse("text/plain","utf-8",204,"Blocked",emptyMap(),java.io.ByteArrayInputStream(ByteArray(0)))
+                                                val requestUrl = request?.url?.toString() ?: return null
+                                                val host = request.url.host.orEmpty()
+                                                if (adBlock && !isBraveSearchHost(host) && adBlocker.shouldBlockRequest(requestUrl, view?.url.orEmpty(), request.requestHeaders["Accept"])) {
+                                                    displayedTab.blockedRequests++
+                                                    return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                                                }
                                                 return null
                                             }
                                         }
@@ -469,8 +409,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             }
                                         }
                                         setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                                            if (scrollY > oldScrollY + 4) chromeCompact = true
-                                            else if (scrollY < oldScrollY - 4) chromeCompact = false
+                                            if (scrollY > oldScrollY) chromeHidden = true
+                                            else if (scrollY < oldScrollY) chromeHidden = false
                                         }
                                         displayedTab.web = this
                                         loadUrl(displayedTab.url)
@@ -480,42 +420,99 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }
                     }
                 }
+            }            if (progress in 1..99 && !fullscreen) LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp).zIndex(4f),
+                color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent
+            )
+            if (!fullscreen) Column(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .onSizeChanged { chromeHeightPx = it.height }
+                    .graphicsLayer { translationY = chromeTranslation }
+                    .zIndex(3f).background(MaterialTheme.colorScheme.surface)
+            ) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding()
+                    .padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack) {
+                        Icon(Icons.Default.ArrowBack, "Back", tint = if (canBack) MaterialTheme.colorScheme.onSurface else Muted)
+                    }
+                    if (!isHome) Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
+                        .browserMaterialSurface(24.dp)
+                        .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
+                        .padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
+                            modifier = Modifier.size(36.dp)) {
+                            Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
+                                if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
+                        Box(Modifier.size(23.dp).border(1.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center) {
+                            Text(tabs.size.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
-
+            if (chromeHidden && !fullscreen) {
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                    .pointerInput(Unit) { detectTapGestures { chromeHidden = false } }
+                    .pointerInput(Unit) { detectHorizontalDragGestures(onHorizontalDrag = { _, _ -> chromeHidden = false }) })
+            }
         }
         if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(text = { Text("Back") }, leadingIcon = { Icon(Icons.Default.ArrowBack, null) },
+                enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() })
+            DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
+                enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() })
+            DropdownMenuItem(text = { Text(if (progress in 1..99) "Stop loading" else "Reload") },
+                leadingIcon = { Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, null) },
+                onClick = { showMenu = false; if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() })
+            DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Default.Share, null) },
+                enabled = address.isNotBlank(), onClick = {
+                    showMenu = false
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
+                })
+            HorizontalDivider()
             DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) },
                 onClick = { showMenu = false; newTab() })
-            DropdownMenuItem(text = { Text("Bookmarks") }, leadingIcon = { Icon(Icons.Default.Bookmarks, null) },
-                onClick = { showMenu = false; showBookmarks = true })
-            DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.Default.ArrowForward, null) },
-                onClick = { showMenu = false; if(canForward) active()?.web?.goForward() })
-            DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Default.Refresh, null) },
-                onClick = { showMenu = false; active()?.web?.reload() })
-            DropdownMenuItem(text = { Text("Ask Gemini") }, leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
-                onClick = { showMenu = false; newTab(); navigate("https://gemini.google.com/app") })
-            DropdownMenuItem(text = { Text("Gmail") }, leadingIcon = { Icon(Icons.Default.Mail, null) },
-                onClick = { showMenu = false; newTab(); navigate("https://mail.google.com") })
-            DropdownMenuItem(text = { Text("Google Drive") }, leadingIcon = { Icon(Icons.Default.Cloud, null) },
-                onClick = { showMenu = false; newTab(); navigate("https://drive.google.com") })
-            DropdownMenuItem(text = { Text("Google Translate") }, leadingIcon = { Icon(Icons.Default.Translate, null) },
-                onClick = { showMenu = false; newTab(); navigate("https://translate.google.com") })
-            DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook, null) }, onClick = { showMenu = false; showReadingList = true })
-            DropdownMenuItem(text = { Text("Save to reading list") }, leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) }, onClick = { showMenu = false; if (address.isNotBlank() && address !in readingList) { readingList.add(0, address); prefs.edit().putStringSet("reading_list", readingList.toSet()).apply() } })
-            DropdownMenuItem(text = { Text(if (darkMode) "Light appearance" else "Dark appearance") }, leadingIcon = { Icon(Icons.Default.DarkMode, null) }, onClick = { themeMode = if (darkMode) "light" else "dark"; prefs.edit().putString("theme_mode", themeMode).apply(); showMenu = false })
-            DropdownMenuItem(text = { Text("Add current page to shortcuts") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { shortcutInput = address; showMenu = false; showAddShortcut = true })
-            DropdownMenuItem(text = { Text("Tabs and groups") }, leadingIcon = { Icon(Icons.Default.Tab,null) }, onClick={showMenu=false;showTabs=true})
-            DropdownMenuItem(text = { Text("Settings / Control Center") }, leadingIcon = { Icon(Icons.Default.Tune,null) }, onClick={showMenu=false;showSettings=true})
-            DropdownMenuItem(text = { Text("Private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff,null) }, onClick={showMenu=false;newTab(TabKind.PRIVATE)})
-            DropdownMenuItem(text = { Text("Safe workspace") }, leadingIcon = { Icon(Icons.Default.Shield,null) }, onClick={showMenu=false;newTab(TabKind.SAFE)})
-            DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = { Icon(Icons.Default.FindInPage,null) }, onClick={showMenu=false;showFind=true})
-            DropdownMenuItem(text = { Text("Desktop site") }, leadingIcon = { Icon(Icons.Default.Computer,null) }, onClick={desktop=!desktop;active()?.web?.settings?.userAgentString=if(desktop) WebSettings.getDefaultUserAgent(context).replace("Mobile","X11; Linux x86_64") else WebSettings.getDefaultUserAgent(context);active()?.web?.reload();showMenu=false})
-            DropdownMenuItem(text = { Text("Fullscreen") }, leadingIcon = { Icon(Icons.Default.Fullscreen,null) }, onClick={fullscreen=!fullscreen;showMenu=false})
-            DropdownMenuItem(text = { Text("Reading list") }, leadingIcon = { Icon(Icons.Default.MenuBook,null) }, onClick={showMenu=false;showLibrary="Reading list"})
-            DropdownMenuItem(text = { Text("History") }, leadingIcon = { Icon(Icons.Default.History,null) }, onClick={showMenu=false;showLibrary="History"})
-            DropdownMenuItem(text = { Text("Scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;showLibrary="Scrapbook"})
-            DropdownMenuItem(text = { Text("Downloads") }, leadingIcon = { Icon(Icons.Default.Download,null) }, onClick={showMenu=false;showLibrary="Downloads"})
-            DropdownMenuItem(text = { Text("Save selected text to scrapbook") }, leadingIcon = { Icon(Icons.Default.Collections,null) }, onClick={showMenu=false;active()?.web?.evaluateJavascript("(function(){return window.getSelection().toString()})()"){ value -> val clean=value?.trim()?.trim('"') ?: ""; if(clean.isNotBlank() && clean!="null"){snippets.add(0,clean+"\n"+address);prefs.edit().putStringSet("snippets",snippets.toSet()).apply()} }})
+            DropdownMenuItem(text = { Text("New private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
+                onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
+            DropdownMenuItem(text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
+                enabled = address.startsWith("http"), onClick = {
+                    if (address !in shortcuts) { shortcuts.add(address); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }
+                    showMenu = false
+                })
+            DropdownMenuItem(text = { Text(if (desktop) "Use mobile site" else "Desktop site") },
+                leadingIcon = { Icon(Icons.Default.Computer, null) }, onClick = {
+                    desktop = !desktop
+                    active()?.web?.settings?.userAgentString = if (desktop)
+                        WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64")
+                    else WebSettings.getDefaultUserAgent(context)
+                    active()?.web?.reload()
+                    showMenu = false
+                })
+            DropdownMenuItem(text = { Text("Brave Shields · ${active()?.blockedRequests ?: 0} blocked") },
+                leadingIcon = { Icon(Icons.Default.Shield, null) }, onClick = {
+                    adBlock = !adBlock
+                    prefs.edit().putBoolean("ad_block", adBlock).apply()
+                    active()?.web?.reload()
+                    showMenu = false
+                })
+            DropdownMenuItem(text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
+                onClick = { showMenu = false; showSettings = true })
         }
         if (showTabs) Dialog(onDismissRequest = { showTabs = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             val filteredTabs = tabs.filter { tabSearch.isBlank() || it.title.contains(tabSearch, true) || it.url.contains(tabSearch, true) }
