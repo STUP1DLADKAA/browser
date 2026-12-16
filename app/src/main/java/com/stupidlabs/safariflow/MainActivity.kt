@@ -177,7 +177,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var showReadingList by remember { mutableStateOf(false) }
     var showAddShortcut by remember { mutableStateOf(false) }
     var shortcutInput by remember { mutableStateOf("") }
-    var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+    var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark_mode", false)) "dark" else "system") ?: "system") }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
     val darkMode = when (themeMode) {
         "light" -> false
@@ -316,12 +316,15 @@ private fun BrowserApp(initialUrl: String? = null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box {
                                 IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
-                                    Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
+                                    Box(Modifier.size(22.dp).border(1.5.dp, inkColor, RoundedCornerShape(5.dp)),
+                                        contentAlignment = Alignment.Center) {
+                                        Text(tabs.size.toString(), color = inkColor, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                                 Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
                                     modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                             }
-                            IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
+                            IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreVert,"More",tint=inkColor)}
                         }
                     }
                 }
@@ -662,6 +665,18 @@ private fun BrowserApp(initialUrl: String? = null) {
                         SettingRow("Block popups", popupBlock) { popupBlock = it; prefs.edit().putBoolean("popup_block", it).apply() }
                         SettingRow("Gestures", gestureEnabled) { gestureEnabled = it; prefs.edit().putBoolean("gestures", it).apply() }
                         SettingRow("Lock single tab", lockedSingle) { lockedSingle = it; prefs.edit().putBoolean("locked_single", it).apply() }
+                        Text(updateStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                        TextButton(onClick = {
+                            updateStatus = "Opening browser releases…"
+                            newTab()
+                            navigate("https://github.com/STUP1DLADKAA/browser/releases")
+                        }) { Icon(Icons.Default.SystemUpdate, null); Spacer(Modifier.width(8.dp)); Text("Check for updates") }
+                        if (updateDownloadId >= 0L) {
+                            TextButton(onClick = { updateStatus = OrbitUpdates.installDownloaded(context, updateDownloadId) }) {
+                                Icon(Icons.Default.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install downloaded update")
+                            }
+                        }
                     }
                     1 -> Column(Modifier.fillMaxWidth()) {
                         SettingRow("Ad and tracker blocker", adBlock) { enabled ->
@@ -802,33 +817,36 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
             }
             if (shortcuts.isNotEmpty()) {
                 Spacer(Modifier.height(if (compact) 28.dp else 38.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                    .background(surface).border(1.dp, edge, RoundedCornerShape(28.dp))
-                    .padding(horizontal = 12.dp, vertical = 18.dp)
-                    .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    shortcuts.take(8).forEach { link ->
-                        val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
-                        Column(Modifier.width(70.dp).clickable { onOpen(link) }.padding(vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
-                                .background(if (darkMode) Color(0xFF30323A) else Color(0xFFF0F2FA)),
-                                contentAlignment = Alignment.Center) {
-                                Text(host.take(1).uppercase(), color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(surface).border(1.dp, edge, RoundedCornerShape(24.dp))
+                        .padding(horizontal = 10.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    shortcuts.take(8).chunked(3).forEach { shortcutRow ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            shortcutRow.forEach { link ->
+                                val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { onOpen(link) }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(18.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                                        Text(host.take(1).uppercase(), color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    }
+                                    Spacer(Modifier.height(7.dp))
+                                    Text(host, color = ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(host, color = ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            repeat(3 - shortcutRow.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Column(Modifier.width(66.dp).clickable { onAdd() }.padding(vertical = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp))
-                            .background(if (darkMode) Color(0xFF30323A) else Color(0xFFF0F2FA)),
-                            contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Add, "Add shortcut", tint = muted)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Add", color = muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onAdd) { Text("Add shortcut") }
                     }
                 }
             }
