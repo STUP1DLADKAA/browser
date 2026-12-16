@@ -23,6 +23,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -70,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import com.stupidlabs.safariflow.ui.browserGlassSurface
+import com.stupidlabs.safariflow.ui.browserSpring
 
 private const val GENERIC_COSMETIC_FILTER = """(function(){if(window.__orbitCosmetics)return;window.__orbitCosmetics=true;var css='[class*="ad-container"],[class*="ad-slot"],[id*="google_ads"],.adsbygoogle,.ad-banner,.sponsored-content{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);})();"""
 private const val YOUTUBE_COSMETIC_FILTER = """(function(){if(window.__orbitYoutubeCosmetics)return;window.__orbitYoutubeCosmetics=true;var css='ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,#player-ads,#masthead-ad,.video-ads,.ytp-ad-module,.ytp-ad-overlay-container,ytd-in-feed-ad-layout-renderer{display:none!important}';var st=document.createElement('style');st.textContent=css;(document.head||document.documentElement).appendChild(st);var clean=function(){document.querySelectorAll('ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-in-feed-ad-layout-renderer').forEach(function(e){e.remove()})};new MutationObserver(clean).observe(document.documentElement,{childList:true,subtree:true});clean();})();"""
@@ -156,6 +159,10 @@ private fun BrowserApp(initialUrl: String? = null) {
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
     var canForward by remember { mutableStateOf(false) }
+    var chromeCompact by remember { mutableStateOf(false) }
+    val chromeHeight by animateDpAsState(if (chromeCompact) 38.dp else 46.dp, browserSpring(), label = "chrome-height")
+    val addressHeight by animateDpAsState(if (editing) 52.dp else chromeHeight, browserSpring(), label = "address-height")
+    val chromeControlSize by animateDpAsState(if (chromeCompact) 36.dp else navControlSize, browserSpring(), label = "chrome-controls")
 
     fun active() = tabs.firstOrNull { it.id == activeId }
     fun persistTabs() { val a=JSONArray(); tabs.filter { it.kind != TabKind.PRIVATE }.forEach { a.put(JSONObject().put("url",it.url).put("title",it.title).put("group",it.group).put("kind",it.kind.name).put("pinned",it.pinned)) }; prefs.edit().putString("session",a.toString()).apply() }
@@ -248,6 +255,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                                chromeCompact = false
                                                 tab.url = url ?: tab.url; address = tab.url; progress = 5
                                             }
                                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -299,6 +307,10 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 }
                                             }
                                         }
+                                        setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                                            if (scrollY > oldScrollY + 4) chromeCompact = true
+                                            else if (scrollY < oldScrollY - 4) chromeCompact = false
+                                        }
                                         tab.web = this
                                         loadUrl(tab.url)
                                     }
@@ -310,7 +322,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
             if (!fullscreen) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 8.dp)
+                    Modifier.fillMaxWidth().animateContentSize(browserSpring()).padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = if (chromeCompact) 4.dp else 8.dp)
                         .pointerInput(activeId, tabs.size, gestureEnabled, gestureSensitivity) {
                             if (gestureEnabled) {
                                 var dx=0f; var dy=0f
@@ -331,12 +343,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }.padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(navControlSize)) {
+                    IconButton(onClick={active()?.web?.goBack()}, enabled=canBack, modifier=Modifier.size(chromeControlSize)) {
                         Icon(Icons.Default.ArrowBack, "Back", tint=if(canBack) Blue else Muted)
                     }
                     Row(
-                        Modifier.weight(1f).height(44.dp).shadow(7.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(surfaceColor)
-                            .border(1.dp, if(darkMode) Color(0xFF34353B) else Color(0xFFE6E6EA), RoundedCornerShape(24.dp))
+                        Modifier.weight(1f).height(addressHeight).clip(RoundedCornerShape(24.dp)).browserGlassSurface(darkMode, 24.dp)
+                            .animateContentSize(browserSpring())
                             .clickable { editing=true; address=active()?.url?.takeUnless{it=="about:blank"} ?: "" }
                             .padding(start=12.dp, end=4.dp),
                         verticalAlignment=Alignment.CenterVertically
@@ -357,17 +369,17 @@ private fun BrowserApp(initialUrl: String? = null) {
                             Text(if (address.startsWith("https://www.google.com/search")) "Search results" else address.removePrefix("https://").removePrefix("http://").ifBlank{"Search or website"},
                                 color=if(address.isBlank()) Muted else inkColor,fontSize=13.sp,maxLines=1,
                                 overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-                            IconButton(onClick={active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(Icons.Default.Refresh,"Reload",tint=Muted,modifier=Modifier.size(18.dp))}
+                            IconButton(onClick={if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()},modifier=Modifier.size(36.dp)){Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, if (progress in 1..99) "Stop" else "Reload",tint=Muted,modifier=Modifier.size(18.dp))}
                         }
                     }
                     Box {
-                        IconButton(onClick={showTabs=true},modifier=Modifier.size(navControlSize)) {
+                        IconButton(onClick={showTabs=true},modifier=Modifier.size(chromeControlSize)) {
                             Icon(Icons.Default.Tab,"Tabs",tint=inkColor)
                         }
                         Text(tabs.size.toString(),fontSize=8.sp,color=Color.White,
                             modifier=Modifier.align(Alignment.TopEnd).background(Blue,RoundedCornerShape(8.dp)).padding(horizontal=4.dp,vertical=1.dp))
                     }
-                    IconButton(onClick={showMenu=true},modifier=Modifier.size(navControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
+                    IconButton(onClick={showMenu=true},modifier=Modifier.size(chromeControlSize)){Icon(Icons.Default.MoreHoriz,"More",tint=inkColor)}
                 }
                 if (toolbarRows > 1) Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.SpaceEvenly){
                     BrowserAction(Icons.Default.Home,"Home",true){active()?.web?.loadUrl("about:blank")}
@@ -454,9 +466,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                         filteredTabs.chunked(2).forEach { pair ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 pair.forEach { item ->
-                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(surfaceColor)
-                                        .border(1.dp, if (darkMode) Color(0xFF34353B) else Color(0xFFE2E5ED), RoundedCornerShape(22.dp))
-                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(spring(stiffness = 420f, dampingRatio = 0.86f))) {
+                                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).browserGlassSurface(darkMode, 22.dp)
+                                        .clickable { activeId = item.id; showTabs = false }.animateContentSize(browserSpring())) {
                                         Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
                                             .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
                                             val preview = item.preview
@@ -594,9 +605,8 @@ private fun StartPage(shortcuts: List<String>, darkMode: Boolean, onSearch: (Str
                 color = ink, letterSpacing = (-2).sp)
             Spacer(Modifier.height(if (compact) 30.dp else 42.dp))
             Row(
-                Modifier.fillMaxWidth().height(64.dp).shadow(3.dp, RoundedCornerShape(34.dp))
-                    .clip(RoundedCornerShape(34.dp)).background(surface)
-                    .border(1.dp, edge, RoundedCornerShape(34.dp))
+                Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(34.dp))
+                    .browserGlassSurface(darkMode, 34.dp)
                     .clickable { onSearch("") }.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
