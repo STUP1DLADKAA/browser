@@ -444,6 +444,17 @@ private fun BrowserApp(initialUrl: String? = null) {
                                     // processes, DOM heaps and GPU resources.
                                     if (displayedTab.web === released) displayedTab.web = null
                                     runCatching {
+                                        if (released.width > 0 && released.height > 0) {
+                                            val thumbWidth = 360
+                                            val thumbHeight = (released.height * thumbWidth.toFloat() / released.width).toInt().coerceIn(180, 640)
+                                            val thumbnail = Bitmap.createBitmap(thumbWidth, thumbHeight, Bitmap.Config.RGB_565)
+                                            Canvas(thumbnail).apply {
+                                                scale(thumbWidth / released.width.toFloat(), thumbHeight / released.height.toFloat())
+                                                released.draw(this)
+                                            }
+                                            displayedTab.preview?.recycle()
+                                            displayedTab.preview = thumbnail
+                                        }
                                         displayedTab.webState = Bundle().also { released.saveState(it) }
                                         released.stopLoading()
                                         released.webChromeClient = null
@@ -491,9 +502,18 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }
                     } else Spacer(Modifier.weight(1f))
                     IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
-                        Box(Modifier.size(23.dp).border(1.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(6.dp)),
-                            contentAlignment = Alignment.Center) {
-                            Text(tabs.size.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            Modifier.height(30.dp).widthIn(min = 30.dp).clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.primaryContainer).animateContentSize(browserSpring())
+                                .padding(horizontal = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            AnimatedContent(targetState = tabs.size, transitionSpec = {
+                                fadeIn(tween(100)) togetherWith fadeOut(tween(80))
+                            }, label = "tab-count") { count ->
+                                Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                     Box {
