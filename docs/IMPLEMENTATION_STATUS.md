@@ -22,6 +22,7 @@ This is a prototype implementation of the product specification. It is not yet a
 - Spring-based tab-card layout transitions and subtle animated toolbar action feedback.
 - Lightweight Safari-inspired glass treatment for the address/search capsule, start-page search surface and tab cards, with shared light/dark visual tokens and reusable spring specifications. The effect uses translucent gradients and edge highlights rather than real-time blur over WebView content.
 - WebView scroll-linked browser chrome: downward page scrolling compacts the floating navigation controls; upward scrolling restores their expanded sizing. Address focus and page-load progress use interruptible spring animation.
+- Transparent edge-to-edge status/navigation bars with safe-drawing and IME insets applied to browser content.
 - Pinned tabs: pin/unpin in the tab switcher, pinned-first ordering, persistence across relaunch, and preservation during bulk close of unpinned tabs.
 - EasyList, EasyPrivacy and StevenBlack hosts-list downloads with daily refresh and cached network-domain blocking in WebView. Generic and YouTube-specific cosmetic selectors are also hidden with injected page CSS. This does not reliably block YouTube in-stream/server-inserted ads and is not full ABP syntax, scriptlet or Brave Shields parity.
 - Selected-text capture into a persistent scrapbook list.
