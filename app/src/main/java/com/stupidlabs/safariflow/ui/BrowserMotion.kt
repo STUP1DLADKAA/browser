@@ -1,12 +1,13 @@
 package com.stupidlabs.safariflow.ui
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 
-/** Shared interruptible spring for browser chrome and tab layout transitions. */
+/** Interruptible spring for compact browser controls and cards. */
 fun <T> browserSpring(): SpringSpec<T> =
-    spring(dampingRatio = 0.84f, stiffness = 520f)
+    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 650f)
 
-/** Softer spring for larger spatial transitions such as sheets and overlays. */
+/** Lower-stiffness spring for larger spatial and container transitions. */
 fun <T> browserSoftSpring(): SpringSpec<T> =
-    spring(dampingRatio = 0.90f, stiffness = 360f)
+    spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = 360f)
