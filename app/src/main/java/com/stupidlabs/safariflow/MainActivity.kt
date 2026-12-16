@@ -221,8 +221,24 @@ private fun BrowserApp(initialUrl: String? = null) {
         "dark", "amoled" -> true
         else -> systemDark
     }
-    val shortcuts = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("shortcuts", emptySet()) ?: emptySet()) } }
+    val shortcuts = remember {
+        mutableStateListOf<String>().apply {
+            val ordered = prefs.getString("shortcuts_ordered", null)
+            if (!ordered.isNullOrBlank()) {
+                runCatching { JSONArray(ordered) }.getOrNull()?.let { array ->
+                    for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
+                }
+            } else addAll(prefs.getStringSet("shortcuts", emptySet()) ?: emptySet())
+        }
+    }
     val readingList = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("reading_list", emptySet()) ?: emptySet()) } }
+    fun persistShortcuts() {
+        val ordered = JSONArray().apply { shortcuts.forEach { put(it) } }
+        val editor = prefs.edit()
+        editor.putString("shortcuts_ordered", ordered.toString())
+        editor.putStringSet("shortcuts", shortcuts.toSet())
+        editor.apply()
+    }
     val history = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("history", emptySet()) ?: emptySet()) } }
     var progress by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
@@ -383,7 +399,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                                 val requestUrl = request?.url?.toString() ?: return null
                                                 val host = request.url.host.orEmpty()
-                                                if (adBlock && !isBraveSearchHost(host) && adBlocker.shouldBlockRequest(requestUrl, view?.url.orEmpty(), request.requestHeaders["Accept"])) {
+                                                if (adBlock && !isBraveSearchHost(host) && adBlocker.shouldBlockRequest(requestUrl, view?.url.orEmpty(), request.requestHeaders["Accept"], request.isForMainFrame)) {
                                                     displayedTab.blockedRequests++
                                                     return WebResourceResponse("text/plain", "utf-8", 204, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
                                                 }
@@ -493,7 +509,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
                                     DropdownMenuItem(text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
                                         enabled = address.startsWith("http"), onClick = {
-                                            if (address !in shortcuts) { shortcuts.add(address); prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply() }
+                                            if (address !in shortcuts) { shortcuts.add(address); persistShortcuts() }
                                             showMenu = false
                                         })
                                     DropdownMenuItem(text = { Text(if (desktop) "Use mobile site" else "Desktop site") },
@@ -885,10 +901,25 @@ private fun BrowserApp(initialUrl: String? = null) {
             text = { Text(shortcutInput) },
             confirmButton = { TextButton(onClick = { showPinActions = false; showAddShortcut = true }) { Text("Edit") } },
             dismissButton = {
-                Row {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val pinIndex = shortcuts.indexOf(shortcutInput)
+                    TextButton(enabled = pinIndex > 0, onClick = {
+                        if (pinIndex > 0) {
+                            val item = shortcuts.removeAt(pinIndex)
+                            shortcuts.add(pinIndex - 1, item)
+                            persistShortcuts()
+                        }
+                    }) { Icon(Icons.Default.ArrowUpward, "Move up") }
+                    TextButton(enabled = pinIndex >= 0 && pinIndex < shortcuts.lastIndex, onClick = {
+                        if (pinIndex >= 0 && pinIndex < shortcuts.lastIndex) {
+                            val item = shortcuts.removeAt(pinIndex)
+                            shortcuts.add(pinIndex + 1, item)
+                            persistShortcuts()
+                        }
+                    }) { Icon(Icons.Default.ArrowDownward, "Move down") }
                     TextButton(onClick = {
                         shortcuts.remove(shortcutInput)
-                        prefs.edit().putStringSet("shortcuts", shortcuts.toSet()).apply()
+                        persistShortcuts()
                         showPinActions = false
                     }) { Text("Remove") }
                     TextButton(onClick = { showPinActions = false }) { Text("Cancel") }
