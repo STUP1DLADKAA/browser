@@ -215,7 +215,11 @@ private fun BrowserApp(initialUrl: String? = null) {
         canBack = t?.web?.canGoBack() == true
         canForward = t?.web?.canGoForward() == true
     }
-    BackHandler(enabled = fullscreen || canBack) { if(fullscreen) fullscreen=false else active()?.web?.goBack() }
+    BackHandler(enabled = editing || fullscreen || canBack) {
+        if (editing) { editing = false; keyboard?.hide() }
+        else if (fullscreen) fullscreen = false
+        else active()?.web?.goBack()
+    }
 
     val pageColor = if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
     val surfaceColor = if (darkMode) Color(0xFF202126) else Color.White
