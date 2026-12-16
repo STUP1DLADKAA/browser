@@ -329,8 +329,8 @@ private fun BrowserApp(initialUrl: String? = null) {
                 val tab = active()
                 AnimatedContent(
                     modifier = Modifier.fillMaxSize().padding(
-                        top = if (!fullscreen && toolbarPosition != "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp else 0.dp,
-                        bottom = if (!fullscreen && toolbarPosition == "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp else 0.dp
+                        top = if (!fullscreen && toolbarPosition != "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp + 8.dp else 0.dp,
+                        bottom = if (!fullscreen && toolbarPosition == "bottom" && !chromeHidden) (chromeHeightPx / context.resources.displayMetrics.density).dp + 8.dp else 0.dp
                     ),
                     targetState = tab?.id ?: -1,
                     transitionSpec = {
