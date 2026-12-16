@@ -29,7 +29,16 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools build-tools;36.0.0'
+
+      - name: Install Android API 37 preview platform
+        shell: bash
+        run: |
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+          ANDROID_CLI="$(find "$HOME" -type f -name android -perm -u+x | head -n 1)"
+          test -n "$ANDROID_CLI"
+          echo "$(dirname "$ANDROID_CLI")" >> "$GITHUB_PATH"
+          "$ANDROID_CLI" sdk install --canary platforms/android-37
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
