@@ -89,6 +89,9 @@ import com.stupidlabs.safariflow.ui.browserColorScheme
 import com.stupidlabs.safariflow.ui.browserMaterialSurface
 import com.stupidlabs.safariflow.ui.browserSoftSpring
 import com.stupidlabs.safariflow.ui.browserSpring
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val Blue = Color(0xFF315FA8)
 private val Ink = Color(0xFF17202C)
@@ -163,6 +166,7 @@ private fun BrowserApp(initialUrl: String? = null) {
         }
     }
     var editing by remember { mutableStateOf(false) }
+    var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var showTabs by remember { mutableStateOf(false) }
     var tabSearch by remember { mutableStateOf("") }
     var tabGridView by remember { mutableStateOf(true) }
@@ -195,8 +199,8 @@ private fun BrowserApp(initialUrl: String? = null) {
     var showPinActions by remember { mutableStateOf(false) }
     var javascriptEnabled by remember { mutableStateOf(prefs.getBoolean("javascript_enabled", true)) }
     var cookiesEnabled by remember { mutableStateOf(prefs.getBoolean("cookies_enabled", true)) }
-    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "brave") ?: "brave") }
-    var customSearchUrl by remember { mutableStateOf(prefs.getString("custom_search_url", "https://search.brave.com/search?q={query}") ?: "https://search.brave.com/search?q={query}") }
+    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "google") ?: "google") }
+    var customSearchUrl by remember { mutableStateOf(prefs.getString("custom_search_url", "https://www.google.com/search?q={query}") ?: "https://www.google.com/search?q={query}") }
     var shortcutColumns by remember { mutableIntStateOf(prefs.getInt("shortcut_columns", 4)) }
     var homeSearchSize by remember { mutableIntStateOf(prefs.getInt("home_search_size", 88)) }
     var pinShape by remember { mutableStateOf(prefs.getString("pin_shape", "squircle") ?: "squircle") }
@@ -276,7 +280,7 @@ private fun BrowserApp(initialUrl: String? = null) {
             searchEngine == "duckduckgo" -> "https://duckduckgo.com/?q=$encoded"
             searchEngine == "startpage" -> "https://www.startpage.com/sp/search?query=$encoded"
             searchEngine == "custom" -> customSearchUrl.replace("{query}", encoded)
-            else -> "https://search.brave.com/search?q=$encoded"
+            else -> "https://www.google.com/search?q=$encoded"
         }
         val t = active() ?: return
         t.url = target; address = target; editing = false; keyboard?.hide()
@@ -357,7 +361,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                     val displayedTab = tabs.firstOrNull { it.id == targetTabId }
                     if (displayedTab == null || displayedTab.url == "about:blank") {
                         StartPage(shortcuts = shortcuts, darkMode = darkMode, columns = shortcutColumns, searchSize = homeSearchSize, pinShape = pinShape,
-                            onSearch = { editing = true; address = it }, onOpen = { navigate(it) }, onAdd = { editingShortcutOriginal = null; shortcutInput = ""; showAddShortcut = true },
+                            onActivateSearch = { address = ""; editing = true }, onSearch = { address = it; navigate(it) }, onOpen = { navigate(it) }, onAdd = { editingShortcutOriginal = null; shortcutInput = ""; showAddShortcut = true },
                             onEditPin = { shortcutInput = it; editingShortcutOriginal = it; showPinActions = true })
                     } else {
                         key(displayedTab.id, webViewGeneration) {
@@ -714,76 +718,113 @@ private fun BrowserApp(initialUrl: String? = null) {
         }
         if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
         if(showFind) AlertDialog(onDismissRequest={showFind=false},title={Text("Find in page")},text={OutlinedTextField(findQuery,{findQuery=it},singleLine=true)},confirmButton={TextButton(onClick={active()?.web?.findAllAsync(findQuery);showFind=false}){Text("Find")}})
-        if (editing) Dialog(
-            onDismissRequest = { editing = false; keyboard?.hide() },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-        ) {
-            AnimatedVisibility(
-                visible = true,
-                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 14 }
+        LaunchedEffect(editing, address) {
+            if (!editing || address.isBlank() || address.contains("://") || (address.contains(".") && !address.contains(" "))) {
+                liveSuggestions = emptyList()
+            } else {
+                delay(180)
+                val query = address.trim()
+                liveSuggestions = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val url = java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&q=" +
+                            java.net.URLEncoder.encode(query, "UTF-8"))
+                        (url.openConnection() as java.net.HttpURLConnection).run {
+                            connectTimeout = 2500
+                            readTimeout = 2500
+                            requestMethod = "GET"
+                            inputStream.bufferedReader().use { reader ->
+                                val response = JSONArray(reader.readText())
+                                val values = response.optJSONArray(1) ?: JSONArray()
+                                (0 until values.length()).map { values.optString(it) }.filter { it.isNotBlank() }.take(7)
+                            }.also { disconnect() }
+                        }
+                    }.getOrDefault(emptyList())
+                }
+            }
+        }
+        if (editing) {
+            Box(
+                Modifier.fillMaxSize().zIndex(20f).background(pageColor)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { editing = false; keyboard?.hide() }) { Icon(Icons.Default.ArrowBack, "Close search") }
-                        Text("Search", style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.weight(1f))
-                        Text(searchEngine.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(Modifier.height(16.dp))
+                Column(Modifier.fillMaxSize()) {
                     Row(
-                        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(28.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 18.dp, end = 6.dp),
+                        Modifier.fillMaxWidth().height(58.dp)
+                            .clip(RoundedCornerShape(30.dp))
+                            .background(if (darkMode) Color(0xFF202124) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(30.dp))
+                            .padding(start = 4.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
+                        IconButton(onClick = { editing = false; keyboard?.hide() }) {
+                            Icon(Icons.Default.ArrowBack, "Close search", tint = inkColor)
+                        }
                         BasicTextField(
-                            value = address, onValueChange = { address = it },
+                            value = address,
+                            onValueChange = { address = it },
                             modifier = Modifier.weight(1f).focusRequester(addressFocusRequester),
                             singleLine = true,
-                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+                            textStyle = TextStyle(color = inkColor, fontSize = 17.sp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { navigate(address) }),
                             decorationBox = { inner -> Box {
-                                if (address.isEmpty()) Text("Search or enter address", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (address.isEmpty()) Text("Search Google or enter address", color = Muted)
                                 inner()
                             } }
                         )
-                        if (address.isNotEmpty()) {
-                            IconButton(onClick = { address = "" }) { Icon(Icons.Default.Close, "Clear") }
-                        } else {
-                            IconButton(onClick = { launchVoiceSearch() }) { Icon(Icons.Default.Mic, "Voice search") }
-                        }
-                        IconButton(onClick = { navigate(address) }) { Icon(Icons.Default.ArrowForward, "Search with Brave", tint = MaterialTheme.colorScheme.primary) }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Spacer(Modifier.height(18.dp))
-                    Text("Quick access", style = MaterialTheme.typography.titleSmall)
-                    shortcuts.take(6).forEach { shortcut ->
-                        val host = runCatching { java.net.URI(shortcut).host?.removePrefix("www.") }.getOrNull() ?: shortcut
-                        TextButton(onClick = { editing = false; keyboard?.hide(); navigate(shortcut) }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Default.Language, null); Spacer(Modifier.width(12.dp))
-                            Text(host, modifier = Modifier.weight(1f), maxLines = 1)
-                            Icon(Icons.Default.ArrowOutward, null)
+                        if (address.isNotEmpty()) IconButton(onClick = { address = "" }) {
+                            Icon(Icons.Default.Close, "Clear", tint = Muted)
+                        } else IconButton(onClick = { launchVoiceSearch() }) {
+                            Icon(Icons.Default.Mic, "Voice search", tint = Muted)
                         }
                     }
-                    val recentMatches = history.filter { address.isBlank() || it.contains(address, true) }.take(5)
-                    if (recentMatches.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Text("Recent pages", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(12.dp))
+                    AnimatedContent(
+                        targetState = liveSuggestions,
+                        transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) },
+                        label = "live-google-suggestions"
+                    ) { suggestions ->
+                        Column(Modifier.fillMaxWidth()) {
+                            suggestions.forEachIndexed { index, suggestion ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                                        .clickable { address = suggestion; navigate(suggestion) }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Search, null, tint = Muted, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(16.dp))
+                                    Text(suggestion, color = inkColor, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2)
+                                    Icon(Icons.Default.NorthWest, null, tint = Muted, modifier = Modifier.size(17.dp))
+                                }
+                                if (index != suggestions.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            }
+                        }
+                    }
+                    if (address.isBlank()) {
+                        Spacer(Modifier.height(18.dp))
+                        Text("Quick access", color = Muted, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp, bottom = 6.dp))
+                        shortcuts.take(6).forEach { shortcut ->
+                            val host = displayAddress(shortcut).ifBlank { shortcut }
+                            TextButton(onClick = { editing = false; keyboard?.hide(); navigate(shortcut) }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.Public, null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(host, modifier = Modifier.weight(1f), maxLines = 1)
+                                Icon(Icons.Default.ArrowOutward, null)
+                            }
+                        }
+                    } else if (liveSuggestions.isEmpty()) {
+                        val recentMatches = history.filter { it.contains(address, true) || displayAddress(it).contains(address, true) }.take(4)
                         recentMatches.forEach { recent ->
-                            val host = displayAddress(recent).ifBlank { recent }
                             TextButton(onClick = { editing = false; keyboard?.hide(); navigate(recent) }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Default.History, null)
                                 Spacer(Modifier.width(12.dp))
-                                Text(host, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Icon(Icons.Default.NorthWest, null)
+                                Text(displayAddress(recent), modifier = Modifier.weight(1f), maxLines = 1)
                             }
                         }
                     }
                 }
-            }
             }
         }
 
@@ -809,7 +850,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         Text("Search engine", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("brave" to "Brave", "duckduckgo" to "DuckDuckGo", "startpage" to "Startpage", "custom" to "Custom").forEach { (value, label) ->
+                            listOf("google" to "Google", "duckduckgo" to "DuckDuckGo", "startpage" to "Startpage", "custom" to "Custom").forEach { (value, label) ->
                                 FilterChip(selected = searchEngine == value, onClick = {
                                     searchEngine = value
                                     prefs.edit().putString("search_engine", value).apply()
@@ -822,7 +863,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 prefs.edit().putString("custom_search_url", it).apply()
                             }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Search URL · use {query}") })
                         }
-                        Text("Brave Search can display its own AI answers when available.", style = MaterialTheme.typography.bodySmall,
+                        Text("Google is the default search provider for Orbit.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         SettingRow("Block popups", popupBlock) { popupBlock = it; prefs.edit().putBoolean("popup_block", it).apply() }
                         SettingRow("Gestures", gestureEnabled) { gestureEnabled = it; prefs.edit().putBoolean("gestures", it).apply() }
@@ -1042,6 +1083,7 @@ private fun StartPage(
     columns: Int,
     searchSize: Int,
     pinShape: String,
+    onActivateSearch: () -> Unit,
     onSearch: (String) -> Unit,
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
@@ -1083,6 +1125,7 @@ private fun StartPage(
                 .clip(RoundedCornerShape(50))
                 .background(surface)
                 .border(1.dp, outline.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .clickable { onActivateSearch() }
                 .padding(start = 18.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1092,10 +1135,9 @@ private fun StartPage(
                 value = homeQuery,
                 onValueChange = { homeQuery = it },
                 modifier = Modifier.weight(1f),
+                readOnly = true,
                 singleLine = true,
                 textStyle = TextStyle(color = ink, fontSize = 16.sp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(homeQuery) }),
                 decorationBox = { inner ->
                     Box {
                         if (homeQuery.isEmpty()) Text("Search or enter address", color = muted, fontSize = 15.sp)
@@ -1103,7 +1145,7 @@ private fun StartPage(
                     }
                 }
             )
-            IconButton(onClick = { onSearch(homeQuery) }) {
+            IconButton(onClick = onActivateSearch) {
                 Icon(Icons.Default.ArrowForward, "Search", tint = ink)
             }
         }
