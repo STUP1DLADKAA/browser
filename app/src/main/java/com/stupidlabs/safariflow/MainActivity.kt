@@ -257,6 +257,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val chromeTranslation by animateFloatAsState(if (chromeHidden) chromeHeightPx.toFloat() else 0f, browserSoftSpring(), label = "chrome-scroll-away")
     val toolbarVerticalPadding by animateDpAsState(if (toolbarCompact) 2.dp else 7.dp, browserSoftSpring(), label = "safari-toolbar-padding")
     val toolbarGlassAlpha by animateFloatAsState(if (toolbarCompact) 0.94f else 0.88f, browserSoftSpring(), label = "toolbar-glass-opacity")
+    val menuButtonScale by animateFloatAsState(if (showMenu) 0.9f else 1f, browserSpring(), label = "menu-button-pop")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     LaunchedEffect(editing) {
@@ -329,8 +330,8 @@ private fun BrowserApp(initialUrl: String? = null) {
         else active()?.web?.goBack()
     }
 
-    val pageColor = if (themeMode == "amoled") Color.Black else if (darkMode) Color(0xFF111216) else Color(0xFFF5F5F7)
-    val surfaceColor = if (darkMode) Color(0xFF202126) else Color.White
+    val pageColor = if (themeMode == "amoled") Color.Black else if (darkMode) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    val surfaceColor = if (darkMode) Color(0xFF2C2C2E) else Color.White
     val inkColor = if (darkMode) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     SideEffect {
         val window = (context as? Activity)?.window
@@ -591,8 +592,13 @@ private fun BrowserApp(initialUrl: String? = null) {
     
                     }
                 }
+                    AnimatedVisibility(
+                        visible = !toolbarCompact,
+                        enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(animationSpec = browserSpring(), initialScale = 0.86f),
+                        exit = fadeOut(tween(90)) + androidx.compose.animation.scaleOut(animationSpec = browserSpring(), targetScale = 0.86f)
+                    ) {
                     Box {
-                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp)) {
+                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp).graphicsLayer { scaleX = menuButtonScale; scaleY = menuButtonScale }) {
                             Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
                         }
                                 if (showMenu) DropdownMenu(
@@ -648,6 +654,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                     DropdownMenuItem(text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
                                         onClick = { showMenu = false; showSettings = true })
                                 }
+                    }
                     }
                 }
             }
