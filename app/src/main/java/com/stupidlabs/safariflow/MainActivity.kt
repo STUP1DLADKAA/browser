@@ -492,8 +492,8 @@ private fun BrowserApp(initialUrl: String? = null) {
             )
             if (!fullscreen) Column(
                 Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth()
-                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
                     .onSizeChanged { chromeHeightPx = it.height }
+                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
                     .graphicsLayer { translationY = chromeTranslation }
                     .zIndex(3f).background(MaterialTheme.colorScheme.surface)
             ) {
