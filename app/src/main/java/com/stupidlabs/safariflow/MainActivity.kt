@@ -217,7 +217,20 @@ private fun BrowserApp(initialUrl: String? = null) {
                 runCatching { JSONArray(ordered) }.getOrNull()?.let { array ->
                     for (i in 0 until array.length()) array.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
                 }
-            } else addAll(prefs.getStringSet("shortcuts", emptySet()) ?: emptySet())
+            } else {
+                val saved = prefs.getStringSet("shortcuts", emptySet()) ?: emptySet()
+                if (saved.isNotEmpty()) addAll(saved)
+                else addAll(listOf(
+                    "https://www.youtube.com",
+                    "https://www.google.com",
+                    "https://www.instagram.com",
+                    "https://www.wikipedia.org",
+                    "https://www.reddit.com",
+                    "https://www.amazon.in",
+                    "https://www.github.com",
+                    "https://www.x.com"
+                ))
+            }
         }
     }
     val readingList = remember { mutableStateListOf<String>().apply { addAll(prefs.getStringSet("reading_list", emptySet()) ?: emptySet()) } }
@@ -1043,71 +1056,106 @@ private fun StartPage(
     val count = columns.coerceIn(3, 5)
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Box(Modifier.fillMaxWidth().weight(0.72f), contentAlignment = Alignment.Center) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp).height(58.dp)
-                    .shadow(3.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(start = 18.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(12.dp))
-                BasicTextField(
-                    value = homeQuery, onValueChange = { homeQuery = it },
-                    modifier = Modifier.weight(1f), singleLine = true,
-                    textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch(homeQuery) }),
-                    decorationBox = { inner -> Box {
-                        if (homeQuery.isEmpty()) Text("Search or enter address", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+    val page = if (darkMode) Color(0xFF131314) else MaterialTheme.colorScheme.surfaceContainerLowest
+    val surface = if (darkMode) Color(0xFF202124) else MaterialTheme.colorScheme.surfaceContainerHigh
+    val outline = if (darkMode) Color(0xFF38393D) else MaterialTheme.colorScheme.outlineVariant
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(page)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(top = 34.dp, bottom = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(28.dp))
+        Text(
+            text = "orbit",
+            color = ink,
+            fontSize = 43.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-2.2).sp
+        )
+        Spacer(Modifier.height(42.dp))
+        Row(
+            Modifier.fillMaxWidth()
+                .height(searchSize.coerceIn(72, 104).dp * 0.68f)
+                .clip(RoundedCornerShape(50))
+                .background(surface)
+                .border(1.dp, outline.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .padding(start = 18.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, "Search", tint = muted, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(13.dp))
+            BasicTextField(
+                value = homeQuery,
+                onValueChange = { homeQuery = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                textStyle = TextStyle(color = ink, fontSize = 16.sp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch(homeQuery) }),
+                decorationBox = { inner ->
+                    Box {
+                        if (homeQuery.isEmpty()) Text("Search or enter address", color = muted, fontSize = 15.sp)
                         inner()
-                    } }
-                )
-                IconButton(onClick = { onSearch(homeQuery) }) {
-                    Icon(Icons.Default.ArrowForward, "Search", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        Column(Modifier.fillMaxWidth().weight(0.55f).padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.Top) {
-            shortcuts.chunked(count).forEach { rowPins ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowPins.forEach { link ->
-                        val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
-                        Column(
-                            Modifier.weight(1f).clip(shape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .combinedClickable(onClick = { onOpen(link) }, onLongClick = { onEditPin(link) })
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer),
-                                contentAlignment = Alignment.Center) {
-                                Text(host.firstOrNull()?.uppercase() ?: "•",
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(host, color = ink, fontSize = 11.sp, maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        }
                     }
-                    repeat(count - rowPins.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = onAdd) {
-                    Icon(Icons.Default.Add, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add Pin")
-                }
+            )
+            IconButton(onClick = { onSearch(homeQuery) }) {
+                Icon(Icons.Default.ArrowForward, "Search", tint = ink)
             }
         }
-        Spacer(Modifier.weight(0.08f))
+
+        Spacer(Modifier.height(32.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Your shortcuts", color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onAdd, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        shortcuts.chunked(count).forEach { rowPins ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowPins.forEach { link ->
+                    val host = runCatching { java.net.URI(link).host?.removePrefix("www.") }.getOrNull() ?: link
+                    Column(
+                        Modifier.weight(1f)
+                            .clip(shape)
+                            .background(surface)
+                            .combinedClickable(onClick = { onOpen(link) }, onLongClick = { onEditPin(link) })
+                            .padding(vertical = 14.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
+                                .background(if (darkMode) Color(0xFF303136) else MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                host.firstOrNull()?.uppercase() ?: "•",
+                                color = if (darkMode) Color(0xFFE6E6E8) else MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(host, color = ink, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                repeat(count - rowPins.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (shortcuts.isEmpty()) {
+            Text("Add your favourite websites to get started.", color = muted, fontSize = 13.sp)
+        }
     }
 }
 
