@@ -324,6 +324,18 @@ private fun BrowserApp(initialUrl: String? = null) {
         canBack = t?.web?.canGoBack() == true
         canForward = t?.web?.canGoForward() == true
     }
+    LaunchedEffect(darkMode) {
+        tabs.forEach { tab ->
+            tab.web?.settings?.let { settings ->
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
+                } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+                    @Suppress("DEPRECATION")
+                    WebSettingsCompat.setForceDark(settings, if (darkMode) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF)
+                }
+            }
+        }
+    }
     BackHandler(enabled = editing || fullscreen || canBack) {
         if (editing) { editing = false; keyboard?.hide() }
         else if (fullscreen) fullscreen = false
@@ -394,8 +406,12 @@ private fun BrowserApp(initialUrl: String? = null) {
                                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE))
                                             WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
-                                        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING))
+                                        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
                                             WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, darkMode)
+                                        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+                                            @Suppress("DEPRECATION")
+                                            WebSettingsCompat.setForceDark(settings, if (darkMode) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF)
+                                        }
                                         webViewClient = object : WebViewClient() {
                                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                                 chromeHidden = false
@@ -507,154 +523,89 @@ private fun BrowserApp(initialUrl: String? = null) {
                     .onSizeChanged { chromeHeightPx = it.height }
                     .graphicsLayer { translationY = chromeTranslation }
                     .zIndex(3f)
-                    .background(
-                        Brush.verticalGradient(listOf(
-                            (if (darkMode) Color(0xFF34343A) else Color(0xFFFDFDFF)).copy(alpha = toolbarGlassAlpha),
-                            (if (darkMode) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)).copy(alpha = toolbarGlassAlpha)
-                        )),
-                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-                    )
-                    .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.09f),
-                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(Brush.verticalGradient(listOf(
+                        (if (darkMode) Color(0xFF3A3A3C) else Color.White).copy(alpha = if (toolbarCompact) 0.92f else 0.84f),
+                        (if (darkMode) Color(0xFF242426) else Color(0xFFF2F2F7)).copy(alpha = if (toolbarCompact) 0.96f else 0.90f)
+                    )), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.10f),
+                        RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = if (toolbarCompact) 5.dp else 8.dp)
             ) {
-                AnimatedContent(
-                    targetState = toolbarCompact,
-                    transitionSpec = {
-                        (fadeIn(tween(130)) + slideInVertically { if (targetState) -it / 5 else it / 5 }) togetherWith
-                            (fadeOut(tween(90)) + slideOutVertically { if (targetState) it / 5 else -it / 5 })
-                    },
-                    label = "safari-toolbar-morph"
-                ) { compact ->
-                    if (compact) {
-                        Row(
-                            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 18.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background((if (darkMode) Color(0xFF2C2C2E) else Color.White).copy(alpha = 0.72f))
-                                .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.08f), RoundedCornerShape(18.dp))
-                                .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Lock, null, tint = Muted, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(9.dp))
-                            Text(displayAddress(active()?.url.orEmpty()).ifBlank { "Search or enter address" },
-                                Modifier.weight(1f), color = inkColor, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    } else {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = toolbarVerticalPadding)
-                            .height(if (toolbarCompact) 48.dp else 56.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.ArrowBack, "Back", tint = if (canBack) MaterialTheme.colorScheme.onSurface else Muted)
-                        } else IconButton(onClick = { editing = true; address = "" }, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        IconButton(onClick = {
-                            if (!isHome) { active()?.url = "about:blank"; active()?.web?.loadUrl("about:blank"); address = ""; editing = false }
-                            else { editing = true; address = "" }
-                        }, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        if (!isHome) {
-                            Row(Modifier.weight(1f).height(if (toolbarCompact) 40.dp else 46.dp).clip(RoundedCornerShape(28.dp))
-                                .browserMaterialSurface(28.dp)
-                                .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
-                                .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
-                                    modifier = Modifier.size(30.dp)) {
-                                    Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
-                                        if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        } else IconButton(onClick = { newTab() }, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                        IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
-                            Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                                AnimatedContent(targetState = tabs.size, transitionSpec = {
-                                    fadeIn(tween(100)) togetherWith fadeOut(tween(80))
-                                }, label = "tab-count") { count ->
-                                    Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-    
-                    }
+                Row(
+                    Modifier.fillMaxWidth().height(if (toolbarCompact) 40.dp else 46.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background((if (darkMode) Color(0xFF1C1C1E) else Color.White).copy(alpha = 0.58f))
+                        .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.07f), RoundedCornerShape(17.dp))
+                        .clickable { address = active()?.url?.takeUnless { it == "about:blank" } ?: ""; editing = true }
+                        .padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (isHome || address.isBlank()) Icons.Default.Search else Icons.Default.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text(if (isHome) "Search Google or enter address" else displayAddress(active()?.url.orEmpty()).ifBlank { "Search or website" },
+                        Modifier.weight(1f), color = inkColor.copy(alpha = 0.92f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!isHome) IconButton(
+                        onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
+                        modifier = Modifier.size(30.dp)
+                    ) { Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, "Reload", tint = Muted, modifier = Modifier.size(17.dp)) }
                 }
-                    AnimatedVisibility(
-                        visible = !toolbarCompact,
-                        enter = fadeIn(tween(120)) + androidx.compose.animation.scaleIn(animationSpec = browserSpring(), initialScale = 0.86f),
-                        exit = fadeOut(tween(90)) + androidx.compose.animation.scaleOut(animationSpec = browserSpring(), targetScale = 0.86f)
-                    ) {
-                    Box {
-                        IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp).graphicsLayer { scaleX = menuButtonScale; scaleY = menuButtonScale }) {
-                            Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
-                        }
-                                if (showMenu) DropdownMenu(
-                                    expanded = true,
-                                    onDismissRequest = { showMenu = false },
-                                    modifier = Modifier.clip(RoundedCornerShape(28.dp))
-                                        .background((if (darkMode) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)).copy(alpha = 0.96f))
-                                        .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.09f), RoundedCornerShape(28.dp))
-                                ) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceEvenly,
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() }) {
-                                            Icon(Icons.Default.ArrowBack, "Back")
-                                        }
-                                        IconButton(enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() }) {
-                                            Icon(Icons.Default.ArrowForward, "Forward")
-                                        }
-                                        IconButton(onClick = {
-                                            showMenu = false
-                                            if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload()
-                                        }) {
-                                            Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
-                                                if (progress in 1..99) "Stop loading" else "Reload")
-                                        }
-                                        IconButton(enabled = address.isNotBlank(), onClick = {
-                                            showMenu = false
-                                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                                                type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address)
-                                            }
-                                            context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
-                                        }) { Icon(Icons.Default.Share, "Share") }
-                                    }
-                                    HorizontalDivider()
-                                    DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) },
-                                        onClick = { showMenu = false; newTab() })
-                                    DropdownMenuItem(text = { Text("New private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) },
-                                        onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
-                                    DropdownMenuItem(text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) },
-                                        enabled = address.startsWith("http"), onClick = {
-                                            if (address !in shortcuts) { shortcuts.add(address); persistShortcuts() }
-                                            showMenu = false
-                                        })
-                                    DropdownMenuItem(text = { Text(if (desktop) "Use mobile site" else "Desktop site") },
-                                        leadingIcon = { Icon(Icons.Default.Computer, null) }, onClick = {
-                                            desktop = !desktop
-                                            active()?.web?.settings?.userAgentString = if (desktop)
-                                                WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64")
-                                            else WebSettings.getDefaultUserAgent(context)
-                                            active()?.web?.reload()
-                                            showMenu = false
-                                        })
-                                    DropdownMenuItem(text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) },
-                                        onClick = { showMenu = false; showSettings = true })
-                                }
+                Spacer(Modifier.height(5.dp))
+                Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        if (!isHome) { active()?.url = "about:blank"; active()?.web?.loadUrl("about:blank"); address = ""; editing = false }
+                    }, modifier = Modifier.size(44.dp)) { Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface) }
+                    IconButton(onClick = { newTab(); editing = false }, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
                     }
+                    IconButton(onClick = { showTabs = true }, modifier = Modifier.size(44.dp)) {
+                        Box(Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                            AnimatedContent(tabs.size, transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(80)) }, label = "tab-count") { count ->
+                                Text(count.toString(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    Box {
+                        val menuInteraction = remember { MutableInteractionSource() }
+                        val menuPressed by menuInteraction.collectIsPressedAsState()
+                        val menuScale by animateFloatAsState(if (menuPressed || showMenu) 0.90f else 1f, browserSpring(), label = "menu-press-scale")
+                        IconButton(onClick = { showMenu = true }, interactionSource = menuInteraction,
+                            modifier = Modifier.size(44.dp).graphicsLayer { scaleX = menuScale; scaleY = menuScale }) {
+                            Icon(Icons.Default.MoreHoriz, "More options", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false },
+                            modifier = Modifier.clip(RoundedCornerShape(26.dp))
+                                .background((if (darkMode) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)).copy(alpha = 0.97f))
+                                .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.10f), RoundedCornerShape(26.dp))) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                IconButton(enabled = canBack, onClick = { showMenu = false; active()?.web?.goBack() }) { Icon(Icons.Default.ArrowBack, "Back") }
+                                IconButton(enabled = canForward, onClick = { showMenu = false; active()?.web?.goForward() }) { Icon(Icons.Default.ArrowForward, "Forward") }
+                                IconButton(onClick = { showMenu = false; if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() }) {
+                                    Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh, "Reload")
+                                }
+                                IconButton(enabled = address.isNotBlank(), onClick = {
+                                    showMenu = false
+                                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, address) }
+                                    context.startActivity(android.content.Intent.createChooser(intent, "Share page"))
+                                }) { Icon(Icons.Default.Share, "Share") }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                            DropdownMenuItem(modifier = Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(16.dp)),
+                                text = { Text("New tab") }, leadingIcon = { Icon(Icons.Default.Add, null) }, onClick = { showMenu = false; newTab() })
+                            DropdownMenuItem(modifier = Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(16.dp)),
+                                text = { Text("New private tab") }, leadingIcon = { Icon(Icons.Default.VisibilityOff, null) }, onClick = { showMenu = false; newTab(TabKind.PRIVATE) })
+                            DropdownMenuItem(modifier = Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(16.dp)),
+                                text = { Text("Pin current site to Home") }, leadingIcon = { Icon(Icons.Default.PushPin, null) }, enabled = address.startsWith("http"),
+                                onClick = { if (address !in shortcuts) { shortcuts.add(address); persistShortcuts() }; showMenu = false })
+                            DropdownMenuItem(modifier = Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(16.dp)),
+                                text = { Text(if (desktop) "Use mobile site" else "Desktop site") }, leadingIcon = { Icon(Icons.Default.Computer, null) }, onClick = {
+                                    desktop = !desktop
+                                    active()?.web?.settings?.userAgentString = if (desktop) WebSettings.getDefaultUserAgent(context).replace("Mobile", "X11; Linux x86_64") else WebSettings.getDefaultUserAgent(context)
+                                    active()?.web?.reload(); showMenu = false
+                                })
+                            DropdownMenuItem(modifier = Modifier.padding(horizontal = 5.dp).clip(RoundedCornerShape(16.dp)),
+                                text = { Text("Customize & Settings") }, leadingIcon = { Icon(Icons.Default.Tune, null) }, onClick = { showMenu = false; showSettings = true })
+                        }
                     }
                 }
             }
@@ -793,18 +744,20 @@ private fun BrowserApp(initialUrl: String? = null) {
             if (!editing || query.isBlank() || query.contains("://") || (query.contains(".") && !query.contains(" "))) {
                 liveSuggestions = emptyList()
             } else {
-                delay(75)
-                val cached = suggestionCache[query.lowercase()]
-                val results = cached ?: withContext(Dispatchers.IO) {
+                val key = query.lowercase()
+                val instant = suggestionCache.entries.filter { key.startsWith(it.key) }
+                    .maxByOrNull { it.key.length }?.value
+                    ?.filter { it.contains(query, ignoreCase = true) }.orEmpty()
+                if (instant.isNotEmpty()) liveSuggestions = instant
+                val results = withContext(Dispatchers.IO) {
                     runCatching {
                         val url = java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&q=" +
                             java.net.URLEncoder.encode(query, "UTF-8"))
                         (url.openConnection() as java.net.HttpURLConnection).run {
-                            connectTimeout = 1200
-                            readTimeout = 1200
+                            connectTimeout = 900
+                            readTimeout = 900
                             requestMethod = "GET"
                             setRequestProperty("Accept", "application/json")
-                            setRequestProperty("User-Agent", "OrbitBrowser/1.0 Android")
                             try {
                                 inputStream.bufferedReader().use { reader ->
                                     val response = JSONArray(reader.readText())
@@ -816,16 +769,16 @@ private fun BrowserApp(initialUrl: String? = null) {
                     }.getOrDefault(emptyList())
                 }
                 if (results.isNotEmpty()) {
-                    suggestionCache[query.lowercase()] = results
-                    if (suggestionCache.size > 36) suggestionCache.remove(suggestionCache.keys.first())
+                    suggestionCache[key] = results
+                    if (suggestionCache.size > 64) suggestionCache.remove(suggestionCache.keys.first())
                 }
-                if (editing && address.trim() == query) liveSuggestions = results
+                if (editing && address.trim() == query && results.isNotEmpty()) liveSuggestions = results
             }
         }
         AnimatedVisibility(
             visible = editing,
-            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { it / 3 }, animationSpec = browserSoftSpring()),
-            exit = fadeOut(tween(110)) + slideOutVertically(targetOffsetY = { it / 5 }, animationSpec = browserSoftSpring())
+            enter = fadeIn(tween(110)) + slideInVertically(initialOffsetY = { it }, animationSpec = browserSoftSpring()),
+            exit = fadeOut(tween(100)) + slideOutVertically(targetOffsetY = { it }, animationSpec = browserSoftSpring())
         ) {
             Box(
                 Modifier.fillMaxSize().zIndex(20f).background(pageColor)
@@ -846,7 +799,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }
                         BasicTextField(
                             value = address,
-                            onValueChange = { address = it },
+                            onValueChange = { value ->
+                address = value
+                val key = value.trim().lowercase()
+                liveSuggestions = if (key.isBlank()) emptyList() else suggestionCache.entries
+                    .filter { key.startsWith(it.key) }.maxByOrNull { it.key.length }?.value
+                    ?.filter { it.contains(value.trim(), ignoreCase = true) }.orEmpty()
+            },
                             modifier = Modifier.weight(1f).focusRequester(addressFocusRequester),
                             singleLine = true,
                             textStyle = TextStyle(color = inkColor, fontSize = 17.sp),
