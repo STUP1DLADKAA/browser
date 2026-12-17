@@ -359,7 +359,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     val isHome = active()?.url == "about:blank" || active() == null
     MaterialTheme(
         colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset),
-        typography = Typography(defaultFontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif),
+        typography = Typography(),
         shapes = Shapes(
             small = RoundedCornerShape(14.dp),
             medium = RoundedCornerShape(20.dp),
