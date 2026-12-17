@@ -17,9 +17,7 @@ fun browserColorScheme(
     amoled: Boolean = false,
     accentPreset: String = "blue"
 ): ColorScheme {
-    val base = if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (dark) {
+    val base = if (dark) {
         darkColorScheme(
             primary = Color(0xFF64A8FF),
             secondary = Color(0xFFAEAEB2),
