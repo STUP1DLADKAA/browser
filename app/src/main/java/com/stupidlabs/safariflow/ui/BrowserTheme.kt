@@ -17,28 +17,26 @@ fun browserColorScheme(
     amoled: Boolean = false,
     accentPreset: String = "blue"
 ): ColorScheme {
-    val base = if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (dark) {
+    val base = if (dark) {
         darkColorScheme(
-            primary = Color(0xFFB2C9F5),
-            secondary = Color(0xFFC1C7D8),
-            tertiary = Color(0xFFD6BDE7),
-            background = if (amoled) Color.Black else Color(0xFF111318),
-            surface = if (amoled) Color.Black else Color(0xFF191C22),
-            surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF101216),
-            surfaceContainerLow = if (amoled) Color(0xFF08090B) else Color(0xFF1D2026),
-            surfaceContainerHigh = if (amoled) Color(0xFF111214) else Color(0xFF292D35),
-            onSurface = Color(0xFFE2E2E9)
+            primary = Color(0xFF64A8FF),
+            secondary = Color(0xFFAEAEB2),
+            tertiary = Color(0xFF8E8E93),
+            background = if (amoled) Color.Black else Color(0xFF1C1C1E),
+            surface = if (amoled) Color.Black else Color(0xFF2C2C2E),
+            surfaceContainerLowest = if (amoled) Color.Black else Color(0xFF1C1C1E),
+            surfaceContainerLow = if (amoled) Color(0xFF08090B) else Color(0xFF2C2C2E),
+            surfaceContainerHigh = if (amoled) Color(0xFF111214) else Color(0xFF3A3A3C),
+            onSurface = Color(0xFFF5F5F7)
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF315FA8),
-            secondary = Color(0xFF53627A),
-            tertiary = Color(0xFF6B577D),
-            background = Color(0xFFF7F8FC),
-            surface = Color(0xFFFDFBFF),
-            onSurface = Color(0xFF191C22)
+            primary = Color(0xFF007AFF),
+            secondary = Color(0xFF8E8E93),
+            tertiary = Color(0xFF636366),
+            background = Color(0xFFF2F2F7),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF1C1C1E)
         )
     }
     val accent = when (accentPreset) {
