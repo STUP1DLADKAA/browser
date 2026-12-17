@@ -93,9 +93,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val Blue = Color(0xFF315FA8)
-private val Ink = Color(0xFF17202C)
-private val Muted = Color(0xFF7D8794)
+private val Blue = Color(0xFF0A84FF)
+private val Ink = Color(0xFF1C1C1E)
+private val Muted = Color(0xFF8E8E93)
 
 private fun displayAddress(url: String): String {
     if (url.isBlank() || url == "about:blank") return ""
@@ -167,6 +167,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     var editing by remember { mutableStateOf(false) }
     var liveSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    val suggestionCache = remember { mutableMapOf<String, List<String>>() }
     var showTabs by remember { mutableStateOf(false) }
     var tabSearch by remember { mutableStateOf("") }
     var tabGridView by remember { mutableStateOf(true) }
@@ -255,6 +256,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var chromeHeightPx by remember { mutableIntStateOf(0) }
     val chromeTranslation by animateFloatAsState(if (chromeHidden) chromeHeightPx.toFloat() else 0f, browserSoftSpring(), label = "chrome-scroll-away")
     val toolbarVerticalPadding by animateDpAsState(if (toolbarCompact) 2.dp else 7.dp, browserSoftSpring(), label = "safari-toolbar-padding")
+    val toolbarGlassAlpha by animateFloatAsState(if (toolbarCompact) 0.94f else 0.88f, browserSoftSpring(), label = "toolbar-glass-opacity")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     LaunchedEffect(editing) {
@@ -501,65 +503,105 @@ private fun BrowserApp(initialUrl: String? = null) {
             )
             if (!fullscreen) Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .onSizeChanged { chromeHeightPx = it.height }
                     .graphicsLayer { translationY = chromeTranslation }
-                    .zIndex(3f).clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(30.dp))
+                    .zIndex(3f)
+                    .background(
+                        Brush.verticalGradient(listOf(
+                            (if (darkMode) Color(0xFF34343A) else Color(0xFFFDFDFF)).copy(alpha = toolbarGlassAlpha),
+                            (if (darkMode) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)).copy(alpha = toolbarGlassAlpha)
+                        )),
+                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    )
+                    .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.09f),
+                        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .navigationBarsPadding()
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = toolbarVerticalPadding)
-                        .height(if (toolbarCompact) 48.dp else 56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.ArrowBack, "Back", tint = if (canBack) MaterialTheme.colorScheme.onSurface else Muted)
-                    } else IconButton(onClick = { editing = true; address = "" }, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    IconButton(onClick = {
-                        if (!isHome) { active()?.url = "about:blank"; active()?.web?.loadUrl("about:blank"); address = ""; editing = false }
-                        else { editing = true; address = "" }
-                    }, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                    if (!isHome) {
-                        Row(Modifier.weight(1f).height(if (toolbarCompact) 40.dp else 46.dp).clip(RoundedCornerShape(28.dp))
-                            .browserMaterialSurface(28.dp)
-                            .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
-                            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
-                                color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
-                                modifier = Modifier.size(30.dp)) {
-                                Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
-                                    if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp))
+                AnimatedContent(
+                    targetState = toolbarCompact,
+                    transitionSpec = {
+                        (fadeIn(tween(130)) + slideInVertically { if (targetState) -it / 5 else it / 5 }) togetherWith
+                            (fadeOut(tween(90)) + slideOutVertically { if (targetState) it / 5 else -it / 5 })
+                    },
+                    label = "safari-toolbar-morph"
+                ) { compact ->
+                    if (compact) {
+                        Row(
+                            Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 18.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background((if (darkMode) Color(0xFF2C2C2E) else Color.White).copy(alpha = 0.72f))
+                                .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Lock, null, tint = Muted, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(9.dp))
+                            Text(displayAddress(active()?.url.orEmpty()).ifBlank { "Search or enter address" },
+                                Modifier.weight(1f), color = inkColor, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = toolbarVerticalPadding)
+                            .height(if (toolbarCompact) 48.dp else 56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.ArrowBack, "Back", tint = if (canBack) MaterialTheme.colorScheme.onSurface else Muted)
+                        } else IconButton(onClick = { editing = true; address = "" }, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(onClick = {
+                            if (!isHome) { active()?.url = "about:blank"; active()?.web?.loadUrl("about:blank"); address = ""; editing = false }
+                            else { editing = true; address = "" }
+                        }, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        if (!isHome) {
+                            Row(Modifier.weight(1f).height(if (toolbarCompact) 40.dp else 46.dp).clip(RoundedCornerShape(28.dp))
+                                .browserMaterialSurface(28.dp)
+                                .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
+                                .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
+                                    color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
+                                    modifier = Modifier.size(30.dp)) {
+                                    Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
+                                        if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else IconButton(onClick = { newTab() }, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                        IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
+                            Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+                                AnimatedContent(targetState = tabs.size, transitionSpec = {
+                                    fadeIn(tween(100)) togetherWith fadeOut(tween(80))
+                                }, label = "tab-count") { count ->
+                                    Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
-                    } else IconButton(onClick = { newTab() }, modifier = Modifier.size(42.dp)) {
-                        Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
+    
                     }
-                    IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                            AnimatedContent(targetState = tabs.size, transitionSpec = {
-                                fadeIn(tween(100)) togetherWith fadeOut(tween(80))
-                            }, label = "tab-count") { count ->
-                                Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+                }
                     Box {
                         IconButton(onClick = { showMenu = true }, modifier = Modifier.size(42.dp)) {
                             Icon(Icons.Default.MoreVert, "Browser menu", tint = MaterialTheme.colorScheme.onSurface)
                         }
-                                if (showMenu) DropdownMenu(expanded = true, onDismissRequest = { showMenu = false }) {
+                                if (showMenu) DropdownMenu(
+                                    expanded = true,
+                                    onDismissRequest = { showMenu = false },
+                                    modifier = Modifier.clip(RoundedCornerShape(28.dp))
+                                        .background((if (darkMode) Color(0xFF2C2C2E) else Color(0xFFF2F2F7)).copy(alpha = 0.96f))
+                                        .border(1.dp, (if (darkMode) Color.White else Color.Black).copy(alpha = 0.09f), RoundedCornerShape(28.dp))
+                                ) {
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                                         horizontalArrangement = Arrangement.SpaceEvenly,
                                         verticalAlignment = Alignment.CenterVertically) {
@@ -740,27 +782,37 @@ private fun BrowserApp(initialUrl: String? = null) {
         if(showUndo) AlertDialog(onDismissRequest={showUndo=false},title={Text("Tab closed")},confirmButton={TextButton(onClick={lastClosed?.let{newTab(runCatching{TabKind.valueOf(it.kind)}.getOrDefault(TabKind.NORMAL),it.url,it.group)};showUndo=false}){Text("Undo")}})
         if(showFind) AlertDialog(onDismissRequest={showFind=false},title={Text("Find in page")},text={OutlinedTextField(findQuery,{findQuery=it},singleLine=true)},confirmButton={TextButton(onClick={active()?.web?.findAllAsync(findQuery);showFind=false}){Text("Find")}})
         LaunchedEffect(editing, address) {
-            if (!editing || address.isBlank() || address.contains("://") || (address.contains(".") && !address.contains(" "))) {
+            val query = address.trim()
+            if (!editing || query.isBlank() || query.contains("://") || (query.contains(".") && !query.contains(" "))) {
                 liveSuggestions = emptyList()
             } else {
-                delay(180)
-                val query = address.trim()
-                liveSuggestions = withContext(Dispatchers.IO) {
+                delay(75)
+                val cached = suggestionCache[query.lowercase()]
+                val results = cached ?: withContext(Dispatchers.IO) {
                     runCatching {
                         val url = java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&q=" +
                             java.net.URLEncoder.encode(query, "UTF-8"))
                         (url.openConnection() as java.net.HttpURLConnection).run {
-                            connectTimeout = 2500
-                            readTimeout = 2500
+                            connectTimeout = 1200
+                            readTimeout = 1200
                             requestMethod = "GET"
-                            inputStream.bufferedReader().use { reader ->
-                                val response = JSONArray(reader.readText())
-                                val values = response.optJSONArray(1) ?: JSONArray()
-                                (0 until values.length()).map { values.optString(it) }.filter { it.isNotBlank() }.take(7)
-                            }.also { disconnect() }
+                            setRequestProperty("Accept", "application/json")
+                            setRequestProperty("User-Agent", "OrbitBrowser/1.0 Android")
+                            try {
+                                inputStream.bufferedReader().use { reader ->
+                                    val response = JSONArray(reader.readText())
+                                    val values = response.optJSONArray(1) ?: JSONArray()
+                                    (0 until values.length()).map { values.optString(it) }.filter { it.isNotBlank() }.take(8)
+                                }
+                            } finally { disconnect() }
                         }
                     }.getOrDefault(emptyList())
                 }
+                if (results.isNotEmpty()) {
+                    suggestionCache[query.lowercase()] = results
+                    if (suggestionCache.size > 36) suggestionCache.remove(suggestionCache.keys.first())
+                }
+                if (editing && address.trim() == query) liveSuggestions = results
             }
         }
         AnimatedVisibility(
@@ -777,7 +829,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                     Row(
                         Modifier.fillMaxWidth().height(58.dp)
                             .clip(RoundedCornerShape(30.dp))
-                            .background(if (darkMode) Color(0xFF202124) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .background(if (darkMode) Color(0xFF2C2C2E) else Color.White)
                             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(30.dp))
                             .padding(start = 4.dp, end = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1115,9 +1167,9 @@ private fun StartPage(
     val count = columns.coerceIn(3, 5)
     val ink = MaterialTheme.colorScheme.onSurface
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val page = if (darkMode) Color(0xFF131314) else MaterialTheme.colorScheme.surfaceContainerLowest
-    val surface = if (darkMode) Color(0xFF202124) else MaterialTheme.colorScheme.surfaceContainerHigh
-    val outline = if (darkMode) Color(0xFF38393D) else MaterialTheme.colorScheme.outlineVariant
+    val page = if (darkMode) Color(0xFF1C1C1E) else Color(0xFFF2F2F7)
+    val surface = if (darkMode) Color(0xFF2C2C2E) else Color.White
+    val outline = if (darkMode) Color(0xFF48484A) else Color(0xFFD1D1D6)
 
     Column(
         Modifier.fillMaxSize()
@@ -1182,7 +1234,7 @@ private fun StartPage(
                     ) {
                         Box(
                             Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
-                                .background(if (darkMode) Color(0xFF303136) else MaterialTheme.colorScheme.secondaryContainer),
+                                .background(if (darkMode) Color(0xFF3A3A3C) else Color(0xFFE5E5EA)),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
