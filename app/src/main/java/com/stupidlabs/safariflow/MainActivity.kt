@@ -500,11 +500,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                 color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent
             )
             if (!fullscreen) Column(
-                Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .onSizeChanged { chromeHeightPx = it.height }
-                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
                     .graphicsLayer { translationY = chromeTranslation }
-                    .zIndex(3f).background(MaterialTheme.colorScheme.surface)
+                    .zIndex(3f).clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(30.dp))
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = toolbarVerticalPadding)
@@ -761,7 +763,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
             }
         }
-        if (editing) {
+        AnimatedVisibility(
+            visible = editing,
+            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { it / 3 }, animationSpec = browserSoftSpring()),
+            exit = fadeOut(tween(110)) + slideOutVertically(targetOffsetY = { it / 5 }, animationSpec = browserSoftSpring())
+        ) {
             Box(
                 Modifier.fillMaxSize().zIndex(20f).background(pageColor)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -1142,20 +1148,7 @@ private fun StartPage(
         ) {
             Icon(Icons.Default.Search, "Search", tint = muted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(13.dp))
-            BasicTextField(
-                value = homeQuery,
-                onValueChange = { homeQuery = it },
-                modifier = Modifier.weight(1f),
-                readOnly = true,
-                singleLine = true,
-                textStyle = TextStyle(color = ink, fontSize = 16.sp),
-                decorationBox = { inner ->
-                    Box {
-                        if (homeQuery.isEmpty()) Text("Search or enter address", color = muted, fontSize = 15.sp)
-                        inner()
-                    }
-                }
-            )
+            Text("Search or enter address", color = muted, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1)
             IconButton(onClick = onActivateSearch) {
                 Icon(Icons.Default.ArrowForward, "Search", tint = ink)
             }
