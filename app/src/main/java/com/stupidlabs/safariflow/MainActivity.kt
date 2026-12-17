@@ -204,7 +204,8 @@ private fun BrowserApp(initialUrl: String? = null) {
     var shortcutColumns by remember { mutableIntStateOf(prefs.getInt("shortcut_columns", 4)) }
     var homeSearchSize by remember { mutableIntStateOf(prefs.getInt("home_search_size", 88)) }
     var pinShape by remember { mutableStateOf(prefs.getString("pin_shape", "squircle") ?: "squircle") }
-    var toolbarPosition by remember { mutableStateOf(prefs.getString("toolbar_position", "top") ?: "top") }
+    var toolbarPosition by remember { mutableStateOf("bottom") }
+    var toolbarCompact by remember { mutableStateOf(false) }
     var accentPreset by remember { mutableStateOf(prefs.getString("accent_preset", "blue") ?: "blue") }
     var editingShortcutOriginal by remember { mutableStateOf<String?>(null) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", if (prefs.getBoolean("dark_mode", false)) "dark" else "system") ?: "system") }
@@ -252,7 +253,8 @@ private fun BrowserApp(initialUrl: String? = null) {
     var canForward by remember { mutableStateOf(false) }
     var chromeHidden by remember { mutableStateOf(false) }
     var chromeHeightPx by remember { mutableIntStateOf(0) }
-    val chromeTranslation by animateFloatAsState(if (chromeHidden) (if (toolbarPosition == "bottom") chromeHeightPx.toFloat() else -chromeHeightPx.toFloat()) else 0f, browserSoftSpring(), label = "chrome-scroll-away")
+    val chromeTranslation by animateFloatAsState(if (chromeHidden) chromeHeightPx.toFloat() else 0f, browserSoftSpring(), label = "chrome-scroll-away")
+    val toolbarVerticalPadding by animateDpAsState(if (toolbarCompact) 2.dp else 7.dp, browserSoftSpring(), label = "safari-toolbar-padding")
     val animatedProgress by animateFloatAsState((progress / 100f).coerceIn(0f, 1f), browserSpring(), label = "page-progress")
 
     LaunchedEffect(editing) {
@@ -341,7 +343,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     }
     val isHome = active()?.url == "about:blank" || active() == null
     MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset)) {
-        Box(Modifier.fillMaxSize().background(pageColor).imePadding()) {
+        Box(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 val tab = active()
                 AnimatedContent(
@@ -445,6 +447,13 @@ private fun BrowserApp(initialUrl: String? = null) {
                                                 }
                                             }
                                         }
+                                        setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                                            val delta = scrollY - oldScrollY
+                                            if (kotlin.math.abs(delta) > 7) {
+                                                toolbarCompact = delta > 0
+                                                chromeHidden = false
+                                            }
+                                        }
                                         displayedTab.web = this
                                         val restoredState = displayedTab.webState?.let { saved -> restoreState(saved) }
                                         if (restoredState == null) {
@@ -491,45 +500,58 @@ private fun BrowserApp(initialUrl: String? = null) {
                 color = MaterialTheme.colorScheme.primary, trackColor = Color.Transparent
             )
             if (!fullscreen) Column(
-                Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .onSizeChanged { chromeHeightPx = it.height }
-                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier.statusBarsPadding())
                     .graphicsLayer { translationY = chromeTranslation }
-                    .zIndex(3f).background(MaterialTheme.colorScheme.surface)
+                    .zIndex(3f).clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(30.dp))
             ) {
-                Row(Modifier.fillMaxWidth()
-                    .padding(horizontal = if (screenWidthDp < 360) 6.dp else 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = toolbarVerticalPadding)
+                        .height(if (toolbarCompact) 48.dp else 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    if (!isHome) IconButton(onClick = { active()?.web?.goBack() }, enabled = canBack, modifier = Modifier.size(42.dp)) {
                         Icon(Icons.Default.ArrowBack, "Back", tint = if (canBack) MaterialTheme.colorScheme.onSurface else Muted)
+                    } else IconButton(onClick = { editing = true; address = "" }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Default.Search, "Search", tint = MaterialTheme.colorScheme.onSurface)
                     }
-                    if (!isHome) Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
-                        .browserMaterialSurface(24.dp)
-                        .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
-                        .padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(9.dp))
-                        Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
-                            modifier = Modifier.size(36.dp)) {
-                            Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
-                                if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IconButton(onClick = {
+                        if (!isHome) { active()?.url = "about:blank"; active()?.web?.loadUrl("about:blank"); address = ""; editing = false }
+                        else { editing = true; address = "" }
+                    }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Default.Home, "Home", tint = MaterialTheme.colorScheme.onSurface)
+                    }
+                    if (!isHome) {
+                        Row(Modifier.weight(1f).height(if (toolbarCompact) 40.dp else 46.dp).clip(RoundedCornerShape(28.dp))
+                            .browserMaterialSurface(28.dp)
+                            .clickable { editing = true; address = active()?.url?.takeUnless { it == "about:blank" } ?: "" }
+                            .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (address.startsWith("https://")) Icons.Default.Lock else Icons.Default.Search, null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(displayAddress(address).ifBlank { "Search or website" }, Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { if (progress in 1..99) active()?.web?.stopLoading() else active()?.web?.reload() },
+                                modifier = Modifier.size(30.dp)) {
+                                Icon(if (progress in 1..99) Icons.Default.Close else Icons.Default.Refresh,
+                                    if (progress in 1..99) "Stop" else "Reload", tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp))
+                            }
                         }
-                    } else Spacer(Modifier.weight(1f))
+                    } else IconButton(onClick = { newTab() }, modifier = Modifier.size(42.dp)) {
+                        Icon(Icons.Default.Add, "New tab", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(onClick = { showTabs = true }, modifier = Modifier.size(42.dp)) {
-                        Row(
-                            Modifier.height(30.dp).widthIn(min = 30.dp).clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.primaryContainer).animateContentSize(browserSpring())
-                                .padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
                             AnimatedContent(targetState = tabs.size, transitionSpec = {
                                 fadeIn(tween(100)) togetherWith fadeOut(tween(80))
                             }, label = "tab-count") { count ->
-                                Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(count.toString(), color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -588,10 +610,9 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
             }
             if (chromeHidden && !fullscreen) {
-                Box(Modifier.align(if (toolbarPosition == "bottom") Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth().height(22.dp)
-                    .then(if (toolbarPosition == "bottom") Modifier.navigationBarsPadding() else Modifier)
-                    .pointerInput(Unit) { detectTapGestures { chromeHidden = false } }
-                    .pointerInput(Unit) { detectHorizontalDragGestures(onHorizontalDrag = { _, _ -> chromeHidden = false }) })
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).navigationBarsPadding()
+                    .pointerInput(Unit) { detectTapGestures { chromeHidden = false; toolbarCompact = false } }
+                    .pointerInput(Unit) { detectHorizontalDragGestures(onHorizontalDrag = { _, _ -> chromeHidden = false; toolbarCompact = false }) })
             }
         }
         if (showTabs) Dialog(onDismissRequest = { showTabs = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -665,7 +686,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                                             }
                                             .animateContentSize(browserSpring())
                                     ) {
-                                        Box(Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                                        Box(Modifier.fillMaxWidth().aspectRatio(1.48f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                                             .background(if (darkMode) Color(0xFF17181D) else Color(0xFFF0F2F8))) {
                                             val preview = item.preview
                                             if (preview != null) Image(preview.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -742,7 +763,11 @@ private fun BrowserApp(initialUrl: String? = null) {
                 }
             }
         }
-        if (editing) {
+        AnimatedVisibility(
+            visible = editing,
+            enter = fadeIn(tween(150)) + slideInVertically(initialOffsetY = { it / 3 }, animationSpec = browserSoftSpring()),
+            exit = fadeOut(tween(110)) + slideOutVertically(targetOffsetY = { it / 5 }, animationSpec = browserSoftSpring())
+        ) {
             Box(
                 Modifier.fillMaxSize().zIndex(20f).background(pageColor)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -828,12 +853,9 @@ private fun BrowserApp(initialUrl: String? = null) {
             }
         }
 
-        if (showSettings) ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp).navigationBarsPadding().imePadding()) {
+        if (showSettings) Dialog(onDismissRequest = { showSettings = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Column(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).imePadding()) {
                 Text("ORBIT · BROWSER", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Settings", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
@@ -880,7 +902,7 @@ private fun BrowserApp(initialUrl: String? = null) {
                         }) { Icon(Icons.Default.InstallMobile, null); Spacer(Modifier.width(8.dp)); Text("Install downloaded update") }
                     }
                     1 -> Column(Modifier.fillMaxWidth()) {
-                        Text("Page-level ad and tracker filtering is disabled to keep WebView lightweight and stable. Brave Search remains the default search engine.",
+                        Text("Page-level ad and tracker filtering is disabled to keep WebView lightweight and stable. Google is the default search engine.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                         SettingRow("JavaScript", javascriptEnabled) { enabled ->
@@ -919,15 +941,10 @@ private fun BrowserApp(initialUrl: String? = null) {
                                 }, label = { Text(label) })
                             }
                         }
-                        Text("Address bar position", style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                            listOf("top" to "Top", "bottom" to "Bottom").forEach { (value, label) ->
-                                FilterChip(selected = toolbarPosition == value, onClick = {
-                                    toolbarPosition = value; prefs.edit().putString("toolbar_position", value).apply()
-                                    chromeHidden = false
-                                }, label = { Text(label) })
-                            }
-                        }
+                        Text("Toolbar layout", style = MaterialTheme.typography.labelLarge)
+                        Text("Safari-style bottom controls are enabled by default. The toolbar contracts while scrolling and expands when you scroll back up.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp))
                         Text("Home search icon size", style = MaterialTheme.typography.labelLarge)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                             listOf(72 to "Compact", 88 to "Large", 108 to "XL").forEach { (value, label) ->
@@ -1131,20 +1148,7 @@ private fun StartPage(
         ) {
             Icon(Icons.Default.Search, "Search", tint = muted, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(13.dp))
-            BasicTextField(
-                value = homeQuery,
-                onValueChange = { homeQuery = it },
-                modifier = Modifier.weight(1f),
-                readOnly = true,
-                singleLine = true,
-                textStyle = TextStyle(color = ink, fontSize = 16.sp),
-                decorationBox = { inner ->
-                    Box {
-                        if (homeQuery.isEmpty()) Text("Search or enter address", color = muted, fontSize = 15.sp)
-                        inner()
-                    }
-                }
-            )
+            Text("Search or enter address", color = muted, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1)
             IconButton(onClick = onActivateSearch) {
                 Icon(Icons.Default.ArrowForward, "Search", tint = ink)
             }
