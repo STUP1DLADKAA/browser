@@ -357,7 +357,16 @@ private fun BrowserApp(initialUrl: String? = null) {
         }
     }
     val isHome = active()?.url == "about:blank" || active() == null
-    MaterialTheme(colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset)) {
+    MaterialTheme(
+        colorScheme = browserColorScheme(context, darkMode, themeMode == "dynamic", themeMode == "amoled", accentPreset),
+        typography = Typography(defaultFontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif),
+        shapes = Shapes(
+            small = RoundedCornerShape(14.dp),
+            medium = RoundedCornerShape(20.dp),
+            large = RoundedCornerShape(26.dp),
+            extraLarge = RoundedCornerShape(32.dp)
+        )
+    ) {
         Box(Modifier.fillMaxSize().background(pageColor).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)).imePadding()) {
             Box(Modifier.fillMaxSize()) {
                 val tab = active()
