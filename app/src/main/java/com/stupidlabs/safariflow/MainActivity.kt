@@ -199,7 +199,7 @@ private fun BrowserApp(initialUrl: String? = null) {
     var showPinActions by remember { mutableStateOf(false) }
     var javascriptEnabled by remember { mutableStateOf(prefs.getBoolean("javascript_enabled", true)) }
     var cookiesEnabled by remember { mutableStateOf(prefs.getBoolean("cookies_enabled", true)) }
-    var searchEngine by remember { mutableStateOf(prefs.getString("search_engine", "google") ?: "google") }
+    var searchEngine by remember { mutableStateOf((prefs.getString("search_engine", "google") ?: "google").takeUnless { it == "brave" } ?: "google") }
     var customSearchUrl by remember { mutableStateOf(prefs.getString("custom_search_url", "https://www.google.com/search?q={query}") ?: "https://www.google.com/search?q={query}") }
     var shortcutColumns by remember { mutableIntStateOf(prefs.getInt("shortcut_columns", 4)) }
     var homeSearchSize by remember { mutableIntStateOf(prefs.getInt("home_search_size", 88)) }
